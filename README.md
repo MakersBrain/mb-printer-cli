@@ -31,6 +31,30 @@ mb-printer printer add warehouse \
 mb-printer print label.mb-label.json --printer warehouse
 ```
 
+Build with the `snmp` feature (included by `brother-admin`) to persist an
+SNMPv2c endpoint and community/password in the owner-only printer store, inspect
+qualified Brother firmware inventory, and change the small compiled allowlist
+of writable properties:
+
+```sh
+printf '%s' 'private-community' | mb-printer printer snmp configure office-printer \
+  --endpoint 192.0.2.10:161 \
+  --firmware 1.72 \
+  --password-stdin
+mb-printer printer snmp inspect office-printer
+mb-printer printer snmp set office-printer printer.system-location 'Second floor'
+```
+
+The stored password is redacted from `printer list`, `printer show`, JSON
+output, errors, and debug formatting. It is stored as plaintext inside the
+mode-0600 printer-store file because SNMPv2c requires the original community;
+SNMPv2c also sends it over the network without encryption. `set` accepts only
+semantic properties compiled into the SDK, sends once without retry, and
+requires a successful read-back verification. The initial write allowlist is
+`printer.system-contact` and `printer.system-location`.
+Writes also require `--firmware` to have been recorded by `snmp configure`;
+inspection remains available without it.
+
 The sole saved printer is selected automatically. With several printers, pass
 `--printer` or run `mb-printer printer default NAME`. Direct `--model` and
 `--transport` overrides remain available for one-off and dry-run workflows.
@@ -38,7 +62,8 @@ The sole saved printer is selected automatically. With several printers, pass
 Build with `--features usb` for CLI and SDK libusb bulk discovery/execution,
 `--features network` for SDK Brother Wi-Fi/IPP helpers and bounded DNS-SD
 discovery of both `_ipp._tcp` and `_ipps._tcp`, or
-`--features brother-admin` for both. `--features bluetooth` adds portable BLE
+`--features snmp` for semantic SNMP access, or `--features brother-admin` for
+USB, network, and SNMP administration. `--features bluetooth` adds portable BLE
 discovery, serialized writes and notification waits without pulling vendored
 D-Bus into macOS builds. On Linux, use `--features bluetooth-linux` for the
 complete BLE, vendored D-Bus and Bluetooth Classic RFCOMM stack. Tagged full
