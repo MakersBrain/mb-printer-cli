@@ -212,6 +212,11 @@ pub enum PrinterCommand {
         #[command(subcommand)]
         command: PrinterWifiCommand,
     },
+    /// Inspect or configure the printer through semantic, allowlisted SNMP properties.
+    Snmp {
+        #[command(subcommand)]
+        command: PrinterSnmpCommand,
+    },
     Endpoint {
         #[command(subcommand)]
         command: EndpointCommand,
@@ -219,6 +224,36 @@ pub enum PrinterCommand {
     Settings {
         #[command(subcommand)]
         command: SettingsCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum PrinterSnmpCommand {
+    /// Persist owner-only SNMPv2c configuration for a saved printer.
+    Configure {
+        printer: String,
+        #[arg(long, value_name = "IP:PORT")]
+        endpoint: String,
+        /// Read the SNMP community/password from standard input.
+        #[arg(long)]
+        password_stdin: bool,
+        #[arg(long, default_value = "Brother")]
+        manufacturer: String,
+        /// Exact device firmware binding; required before a write.
+        #[arg(long)]
+        firmware: Option<String>,
+        #[arg(long, default_value = "brother-mfp-v1")]
+        qualification_id: String,
+        #[arg(long, default_value_t = 0)]
+        endpoint_generation: u64,
+    },
+    /// Inspect the qualified Brother firmware inventory.
+    Inspect { printer: String },
+    /// Set one compiled semantic property and verify it by reading it back.
+    Set {
+        printer: String,
+        property: String,
+        value: String,
     },
 }
 
@@ -756,6 +791,38 @@ mod tests {
             panic!()
         };
         assert_eq!(printer.as_deref(), Some("desk"));
+    }
+
+    #[test]
+    fn snmp_inspect_and_set_use_saved_printer_action_order() {
+        let cli =
+            Cli::try_parse_from(["mb-printer", "printer", "snmp", "inspect", "desk"]).unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Printer {
+                command: PrinterCommand::Snmp {
+                    command: PrinterSnmpCommand::Inspect { printer }
+                }
+            } if printer == "desk"
+        ));
+        let cli = Cli::try_parse_from([
+            "mb-printer",
+            "printer",
+            "snmp",
+            "set",
+            "desk",
+            "printer.system-location",
+            "office",
+        ])
+        .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Printer {
+                command: PrinterCommand::Snmp {
+                    command: PrinterSnmpCommand::Set { printer, property, value }
+                }
+            } if printer == "desk" && property == "printer.system-location" && value == "office"
+        ));
     }
 
     #[test]

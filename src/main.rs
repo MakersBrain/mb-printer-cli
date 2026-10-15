@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use clap::Parser;
+#[cfg(feature = "snmp")]
+use fs2::FileExt as _;
 use mb_printer_cli::{
     api::{self, ApiState},
     assets,
     auth::{self, AuthStore},
     cli::{
         AssetCommand, AssetImportCommand, Cli, CloudCommand, Command, ConfigCommand,
-        DocumentCommand, EndpointCommand, GrantCommand, PrinterCommand, PrinterWifiCommand,
-        ServiceCommand, ServiceWifiCommand, SettingsCommand, TestPattern,
+        DocumentCommand, EndpointCommand, GrantCommand, PrinterCommand, PrinterSnmpCommand,
+        PrinterWifiCommand, ServiceCommand, ServiceWifiCommand, SettingsCommand, TestPattern,
     },
     config, laposte,
     output::{self, CommandOutput, OutputFormat, Warning},
     printer_ops,
-    printers::{Printer, PrinterEndpoint, PrinterStore, PrinterTransport},
+    printers::{
+        Printer, PrinterEndpoint, PrinterStore, PrinterTransport, SnmpConfig, SnmpPassword,
+    },
     raster,
     transport::{
         self, CaptureTransport, PhysicalEvent, SerialTransport, TcpTransport, WriteTransport,
@@ -1219,10 +1223,11 @@ fn emit_printer(
         .map(|endpoint| endpoint.transport.uri())
         .collect::<Vec<_>>()
         .join(", ");
+    let redacted = printer.redacted_value();
     output::emit(
         format,
         &CommandOutput::new(
-            printer,
+            &redacted,
             format!(
                 "{action} printer {}\nModel: {}\nEndpoint: {endpoints}",
                 printer.name, printer.model
@@ -1305,6 +1310,11 @@ async fn printer_command(
     let mut store = PrinterStore::load(path)?;
     match command {
         PrinterCommand::List => {
+            let redacted = store
+                .printers
+                .iter()
+                .map(Printer::redacted_value)
+                .collect::<Vec<_>>();
             let rows = store
                 .printers
                 .iter()
@@ -1329,7 +1339,7 @@ async fn printer_command(
             output::emit(
                 format,
                 &CommandOutput::new(
-                    &store.printers,
+                    &redacted,
                     output::table(&["NAME", "MODEL", "ENDPOINT", "DEFAULT"], &rows),
                     output::text_rows(&rows),
                 ),
@@ -1628,8 +1638,170 @@ async fn printer_command(
         PrinterCommand::Wifi { command } => {
             printer_wifi(command, &store, format).await?;
         }
+        PrinterCommand::Snmp { command } => {
+            printer_snmp(command, &mut store, path, format).await?;
+        }
     }
     Ok(())
+}
+
+async fn printer_snmp(
+    command: PrinterSnmpCommand,
+    store: &mut PrinterStore,
+    path: &Path,
+    format: OutputFormat,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match command {
+        PrinterSnmpCommand::Configure {
+            printer,
+            endpoint,
+            password_stdin,
+            manufacturer,
+            firmware,
+            qualification_id,
+            endpoint_generation,
+        } => {
+            endpoint.parse::<std::net::SocketAddr>().map_err(
+                |_| "--endpoint must be an IP address and port, for example 192.0.2.10:161",
+            )?;
+            if !password_stdin {
+                return Err(
+                    "use --password-stdin so the SNMP password never appears in process arguments"
+                        .into(),
+                );
+            }
+            let mut password = String::new();
+            use std::io::Read as _;
+            std::io::stdin().read_to_string(&mut password)?;
+            while password.ends_with(['\n', '\r']) {
+                password.pop();
+            }
+            let password = SnmpPassword::new(password)?;
+            let printer = store
+                .find_mut(&printer)
+                .ok_or_else(|| format!("printer {printer} was not found"))?;
+            printer.snmp = Some(SnmpConfig {
+                endpoint,
+                password,
+                manufacturer,
+                firmware,
+                qualification_id,
+                endpoint_generation,
+            });
+            let printer = printer.clone();
+            store.save(path)?;
+            emit_printer(&printer, format, "Configured SNMP for")?;
+        }
+        PrinterSnmpCommand::Inspect { printer } => {
+            #[cfg(feature = "snmp")]
+            {
+                let printer = store
+                    .find(&printer)
+                    .ok_or_else(|| format!("printer {printer} was not found"))?;
+                let (client, qualified) = qualified_snmp_printer(printer)?;
+                let inventory = client.inspect_firmware(&qualified).await?;
+                emit_serialized(format, &inventory)?;
+            }
+            #[cfg(not(feature = "snmp"))]
+            {
+                let _ = (printer, store, format);
+                return Err("SNMP inspection requires the snmp Cargo feature".into());
+            }
+        }
+        PrinterSnmpCommand::Set {
+            printer,
+            property,
+            value,
+        } => {
+            #[cfg(feature = "snmp")]
+            {
+                let _operation_lock = snmp_operation_lock(path)?;
+                let printer = store
+                    .find(&printer)
+                    .ok_or_else(|| format!("printer {printer} was not found"))?;
+                if printer
+                    .snmp
+                    .as_ref()
+                    .is_none_or(|config| config.firmware.is_none())
+                {
+                    return Err(
+                        "SNMP writes require an exact --firmware binding in `printer snmp configure`"
+                            .into(),
+                    );
+                }
+                let (client, qualified) = qualified_snmp_printer(printer)?;
+                let property = mb_printer_core::snmp::ObjectKey::new(property)?;
+                let outcome = client
+                    .set_property(
+                        &qualified,
+                        &property,
+                        mb_printer_core::snmp::SetValue::Text(value),
+                    )
+                    .await?;
+                emit_serialized(format, &outcome)?;
+            }
+            #[cfg(not(feature = "snmp"))]
+            {
+                let _ = (printer, property, value, store, format);
+                return Err("SNMP writes require the snmp Cargo feature".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "snmp")]
+fn snmp_operation_lock(path: &Path) -> Result<fs::File, Box<dyn std::error::Error>> {
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("snmp.lock"))?;
+    lock.try_lock_exclusive()
+        .map_err(|_| "another SNMP write is already in progress")?;
+    Ok(lock)
+}
+
+#[cfg(feature = "snmp")]
+fn qualified_snmp_printer(
+    printer: &Printer,
+) -> Result<
+    (
+        mb_printer_native::snmp_properties::PrinterClient,
+        mb_printer_native::snmp_properties::QualifiedPrinter,
+    ),
+    Box<dyn std::error::Error>,
+> {
+    use mb_printer_core::snmp::DeviceQualification;
+    use mb_printer_native::transports::snmp::{ClientLimits, Community, Credentials};
+
+    let config = printer
+        .snmp
+        .as_ref()
+        .ok_or_else(|| format!("printer {} has no SNMP configuration", printer.name))?;
+    let qualification = DeviceQualification {
+        manufacturer: config.manufacturer.clone(),
+        models: vec![printer.model.clone()],
+        firmware: config.firmware.clone(),
+        qualification_id: config.qualification_id.clone(),
+    };
+    let client = mb_printer_native::snmp_properties::PrinterClient::brother_mfp(
+        qualification.clone(),
+        ClientLimits::default(),
+    )?;
+    let community = Community::new(config.password.expose().as_bytes().to_vec())?;
+    let qualified = mb_printer_native::snmp_properties::QualifiedPrinter {
+        printer_id: printer.id.clone(),
+        endpoint: config.endpoint.parse()?,
+        endpoint_generation: config.endpoint_generation,
+        manufacturer: config.manufacturer.clone(),
+        model: printer.model.clone(),
+        firmware: config.firmware.clone(),
+        qualification,
+        credentials: Credentials::V2c(community),
+    };
+    Ok((client, qualified))
 }
 
 async fn printer_status(

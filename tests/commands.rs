@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-use std::{fs, process::Command};
+use std::{
+    fs,
+    io::Write as _,
+    process::{Command, Stdio},
+};
 
 fn document() -> String {
     serde_json::json!({
@@ -544,6 +548,77 @@ fn managed_printer_happy_path_is_short_and_machine_readable() {
     assert!(status.status.success());
     let status: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
     assert_eq!(status["data"]["reachable"], true);
+}
+
+#[test]
+fn snmp_configuration_persists_but_never_reaches_command_output() {
+    let directory = tempfile::tempdir().unwrap();
+    let binary = env!("CARGO_BIN_EXE_mb-printer");
+    let config = directory.path().join("config.json");
+    let endpoint = format!("file:{}", directory.path().join("printer.bin").display());
+    let added = Command::new(binary)
+        .args([
+            "--config",
+            config.to_str().unwrap(),
+            "printer",
+            "add",
+            "office",
+            "--model",
+            "ql-1110nwb",
+            "--endpoint",
+            &endpoint,
+        ])
+        .output()
+        .unwrap();
+    assert!(added.status.success());
+
+    let secret = "distinctive-private-community";
+    let mut child = Command::new(binary)
+        .args([
+            "--config",
+            config.to_str().unwrap(),
+            "--format",
+            "json",
+            "printer",
+            "snmp",
+            "configure",
+            "office",
+            "--endpoint",
+            "192.0.2.10:161",
+            "--firmware",
+            "1.72",
+            "--password-stdin",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(secret.as_bytes())
+        .unwrap();
+    let configured = child.wait_with_output().unwrap();
+    assert!(
+        configured.status.success(),
+        "{}",
+        String::from_utf8_lossy(&configured.stderr)
+    );
+    assert!(!String::from_utf8_lossy(&configured.stdout).contains(secret));
+    assert!(String::from_utf8_lossy(&configured.stdout).contains("[REDACTED]"));
+
+    for args in [vec!["printer", "show", "office"], vec!["printer", "list"]] {
+        let mut command = Command::new(binary);
+        command.args(["--config", config.to_str().unwrap(), "--format", "json"]);
+        let output = command.args(args).output().unwrap();
+        assert!(output.status.success());
+        assert!(!String::from_utf8_lossy(&output.stdout).contains(secret));
+    }
+
+    let persisted = fs::read_to_string(directory.path().join("printers.json")).unwrap();
+    assert!(persisted.contains(secret));
 }
 
 #[test]

@@ -18,7 +18,8 @@ include = ["src/**", "tests/**", "docs/**", "scripts/**", ".github/**", "Cargo.t
 default = []
 usb = ["dep:rusb", "mb-printer-native/usb"]
 network = ["mb-printer-native/wifi", "mb-printer-native/dns-sd"]
-brother-admin = ["usb", "network"]
+snmp = ["mb-printer-native/snmp"]
+brother-admin = ["usb", "network", "snmp"]
 bluetooth = ["dep:btleplug", "mb-printer-native/ble"]
 # Linux-only full Bluetooth stack. Keep vendored D-Bus and RFCOMM out of the
 # portable BLE feature so macOS builds never compile libdbus-sys.

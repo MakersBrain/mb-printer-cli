@@ -279,6 +279,7 @@ fn save_connections(
                 settings: previous_printer
                     .map(|printer| printer.settings.clone())
                     .unwrap_or_default(),
+                snmp: previous_printer.and_then(|printer| printer.snmp.clone()),
                 description: previous_printer.and_then(|printer| printer.description.clone()),
                 status: Some(connection.status.clone()),
                 media: connection.media.clone(),
