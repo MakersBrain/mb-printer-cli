@@ -21,6 +21,11 @@ mb-printer print label.mb-label.json
 mb-printer printer status
 ```
 
+Network discovery includes the resolved IPv4/IPv6 addresses for diagnostics
+while retaining the advertised mDNS hostname in the endpoint so saved printers
+continue to work when DHCP addresses change. JSON output exposes them as the
+candidate's `addresses` array.
+
 `printer add` is interactive on a terminal. Automation supplies the endpoint
 and model explicitly:
 

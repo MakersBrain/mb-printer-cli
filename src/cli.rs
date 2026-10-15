@@ -120,7 +120,7 @@ pub struct DiscoverArgs {
     /// Overall discovery deadline, such as `3s` or `750ms`.
     #[arg(long, default_value = "3s", value_parser = parse_duration)]
     pub timeout: std::time::Duration,
-    /// Probe live status after finding candidates.
+    /// Probe live identity and status after finding candidates.
     #[arg(long)]
     pub probe: bool,
     /// Include USB and serial devices that cannot be classified as printers.

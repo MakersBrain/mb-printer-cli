@@ -381,33 +381,68 @@ pub(super) struct Cancellable<T> {
     pub(super) inner: T,
     pub(super) cancel: Arc<AtomicBool>,
 }
+fn cancelled_error() -> mb_printer_native::TransportError {
+    mb_printer_native::TransportError::new(
+        mb_printer_native::TransportErrorKind::Cancelled,
+        "cancelled",
+    )
+}
+
 impl<T: mb_printer_native::Transport> mb_printer_native::Transport for Cancellable<T> {
     fn payload_limit(&self) -> usize {
         self.inner.payload_limit()
     }
-    fn subscribe_notifications(&mut self) -> Result<(), String> {
-        if self.cancel.load(Ordering::Acquire) {
-            Err("cancelled".into())
-        } else {
-            mb_printer_native::Transport::subscribe_notifications(&mut self.inner)
-        }
+    fn command_limit(&self) -> usize {
+        self.inner.command_limit()
     }
-    fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
-        if self.cancel.load(Ordering::Acquire) {
-            Err("cancelled".into())
-        } else {
-            mb_printer_native::Transport::write(&mut self.inner, bytes)
-        }
+    fn subscribe_notifications(
+        &mut self,
+    ) -> mb_printer_native::TransportFuture<
+        '_,
+        Result<mb_printer_native::NotificationSupport, mb_printer_native::TransportError>,
+    > {
+        Box::pin(async move {
+            if self.cancel.load(Ordering::Acquire) {
+                return Err(cancelled_error());
+            }
+            mb_printer_native::Transport::subscribe_notifications(&mut self.inner).await
+        })
     }
-    fn delay_monotonic(&mut self, milliseconds: u64) {
-        mb_printer_native::Transport::delay_monotonic(&mut self.inner, milliseconds)
+    fn write<'a>(
+        &'a mut self,
+        bytes: &'a [u8],
+        kind: mb_printer_native::WriteKind,
+    ) -> mb_printer_native::TransportFuture<'a, Result<(), mb_printer_native::TransportError>> {
+        Box::pin(async move {
+            if self.cancel.load(Ordering::Acquire) {
+                return Err(cancelled_error());
+            }
+            mb_printer_native::Transport::write(&mut self.inner, bytes, kind).await
+        })
     }
-    fn wait_response(&mut self, timeout_ms: u64) -> Result<mb_printer_native::WaitOutcome, String> {
-        if self.cancel.load(Ordering::Acquire) {
-            Err("cancelled".into())
-        } else {
-            mb_printer_native::Transport::wait_response(&mut self.inner, timeout_ms)
-        }
+    fn delay(&mut self, duration: Duration) -> mb_printer_native::TransportFuture<'_, ()> {
+        Box::pin(
+            async move { mb_printer_native::Transport::delay(&mut self.inner, duration).await },
+        )
+    }
+    fn wait_response(
+        &mut self,
+        timeout: Duration,
+    ) -> mb_printer_native::TransportFuture<
+        '_,
+        Result<mb_printer_native::WaitOutcome, mb_printer_native::TransportError>,
+    > {
+        Box::pin(async move {
+            if self.cancel.load(Ordering::Acquire) {
+                return Err(cancelled_error());
+            }
+            mb_printer_native::Transport::wait_response(&mut self.inner, timeout).await
+        })
+    }
+    fn disconnect(
+        &mut self,
+    ) -> mb_printer_native::TransportFuture<'_, Result<(), mb_printer_native::TransportError>> {
+        Box::pin(async move { mb_printer_native::Transport::disconnect(&mut self.inner).await })
     }
 }
 pub(super) fn error_progress(
@@ -416,24 +451,36 @@ pub(super) fn error_progress(
     match error {
         mb_printer_native::ExecuteError::Transport { progress, .. }
         | mb_printer_native::ExecuteError::Timeout { progress }
-        | mb_printer_native::ExecuteError::Response { progress, .. } => Some(progress),
+        | mb_printer_native::ExecuteError::Response { progress, .. }
+        | mb_printer_native::ExecuteError::Cancelled { progress }
+        | mb_printer_native::ExecuteError::WriteOutcomeUnknown { progress, .. } => Some(progress),
         mb_printer_native::ExecuteError::AtomicTooLarge { .. }
         | mb_printer_native::ExecuteError::InvalidPlan { .. }
         | mb_printer_native::ExecuteError::Replay(_)
-        | mb_printer_native::ExecuteError::ReplayStore(_) => None,
+        | mb_printer_native::ExecuteError::ReplayStore { .. } => None,
     }
 }
+fn execution_options() -> mb_printer_native::ExecutionOptions<'static> {
+    mb_printer_native::ExecutionOptions {
+        timing: mb_printer_native::ReferenceTiming::Preserve,
+        cancellation: &mb_printer_native::NeverCancelled,
+    }
+}
+
 pub(super) fn execute_cancellable<T: mb_printer_native::Transport>(
     plan: &mb_printer_core::protocol::Plan,
     inner: T,
     cancel: Arc<AtomicBool>,
-    progress_callback: &mut dyn FnMut(&mb_printer_native::Progress),
+    progress_callback: &mut (dyn FnMut(&mb_printer_native::Progress) + Send),
 ) -> Result<mb_printer_native::Progress, (String, Option<mb_printer_native::Progress>)> {
-    mb_printer_native::execute_with_progress(
+    let mut target = Cancellable { inner, cancel };
+    crate::transport::block_on(mb_printer_native::execute_with_options(
         plan,
-        &mut Cancellable { inner, cancel },
+        &mut target,
+        execution_options(),
         progress_callback,
-    )
+    ))
+    .map_err(|error| (error, None))?
     .map_err(|error| {
         let progress = error_progress(&error).cloned();
         (error.to_string(), progress)
@@ -446,7 +493,7 @@ fn execute_ipp_cancellable(
     certificate_pem: Option<String>,
     payload_limit: usize,
     cancel: Arc<AtomicBool>,
-    progress_callback: &mut dyn FnMut(&mb_printer_native::Progress),
+    progress_callback: &mut (dyn FnMut(&mb_printer_native::Progress) + Send),
 ) -> Result<mb_printer_native::Progress, (String, Option<mb_printer_native::Progress>)> {
     if plan.protocol != mb_printer_core::capabilities::Protocol::Brother {
         return Err((
@@ -475,8 +522,14 @@ fn execute_ipp_cancellable(
     let mut response = vec![0; 32];
     response[..3].copy_from_slice(&[0x80, 0x20, 0x42]);
     capture.response = Some(response);
-    let progress = mb_printer_native::execute_with_progress(plan, &mut capture, progress_callback)
-        .map_err(|error| (error.to_string(), None))?;
+    let progress = crate::transport::block_on(mb_printer_native::execute_with_options(
+        plan,
+        &mut capture,
+        execution_options(),
+        progress_callback,
+    ))
+    .map_err(|error| (error, None))?
+    .map_err(|error| (error.to_string(), None))?;
     let document = capture
         .events
         .iter()

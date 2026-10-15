@@ -944,18 +944,28 @@ async fn probe_transport_async(transport: serde_json::Value) -> Result<ProbeResu
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "connection probe crashed"))?
 }
 
+async fn brother_status_response<T: mb_printer_native::Transport>(
+    transport: &mut T,
+) -> Result<mb_printer_native::WaitOutcome, ApiError> {
+    transport
+        .subscribe_notifications()
+        .await
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status subscription failed"))?;
+    transport
+        .write(b"\x1biS", mb_printer_native::WriteKind::Command)
+        .await
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status request failed"))?;
+    transport
+        .wait_response(Duration::from_secs(3))
+        .await
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status read failed"))
+}
+
 fn brother_transport_status<T: mb_printer_native::Transport>(
     transport: &mut T,
 ) -> Result<ProbeResult, ApiError> {
-    transport
-        .subscribe_notifications()
-        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status subscription failed"))?;
-    transport
-        .write(b"\x1biS")
-        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status request failed"))?;
-    let bytes = match transport
-        .wait_response(3_000)
-        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status read failed"))?
+    let bytes = match crate::transport::block_on(brother_status_response(transport))
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status read failed"))??
     {
         mb_printer_native::WaitOutcome::Response(bytes) => bytes,
         mb_printer_native::WaitOutcome::Timeout => {
@@ -3490,8 +3500,8 @@ mod tests {
             .unwrap();
         assert_eq!(configured.status(), StatusCode::OK);
     }
-    #[test]
-    fn cancellation_at_first_write_uses_conservative_ambiguous_outcome() {
+    #[tokio::test]
+    async fn cancellation_at_first_write_uses_conservative_ambiguous_outcome() {
         use mb_printer_core::protocol::{Action, Boundary, Plan};
         let cancel = Arc::new(AtomicBool::new(true));
         let mut target = Cancellable {
@@ -3512,7 +3522,9 @@ mod tests {
                 },
             ],
         };
-        let error = mb_printer_native::execute(&plan, &mut target).unwrap_err();
+        let error = mb_printer_native::execute(&plan, &mut target)
+            .await
+            .unwrap_err();
         let progress = error_progress(&error).unwrap();
         assert!(progress.potentially_accepted_write);
         assert_eq!(progress.bytes_written, 0);
@@ -3524,15 +3536,47 @@ mod tests {
             fn payload_limit(&self) -> usize {
                 128
             }
-            fn subscribe_notifications(&mut self) -> Result<(), String> {
-                Ok(())
+            fn subscribe_notifications(
+                &mut self,
+            ) -> mb_printer_native::TransportFuture<
+                '_,
+                Result<mb_printer_native::NotificationSupport, mb_printer_native::TransportError>,
+            > {
+                Box::pin(async { Ok(mb_printer_native::NotificationSupport::Unavailable) })
             }
-            fn write(&mut self, _: &[u8]) -> Result<(), String> {
-                Err("disconnect".into())
+            fn write<'a>(
+                &'a mut self,
+                _: &'a [u8],
+                _: mb_printer_native::WriteKind,
+            ) -> mb_printer_native::TransportFuture<'a, Result<(), mb_printer_native::TransportError>>
+            {
+                Box::pin(async {
+                    Err(mb_printer_native::TransportError::new(
+                        mb_printer_native::TransportErrorKind::Disconnected,
+                        "disconnect",
+                    ))
+                })
             }
-            fn delay_monotonic(&mut self, _: u64) {}
-            fn wait_response(&mut self, _: u64) -> Result<mb_printer_native::WaitOutcome, String> {
-                Ok(mb_printer_native::WaitOutcome::Unavailable)
+            fn delay(
+                &mut self,
+                _: std::time::Duration,
+            ) -> mb_printer_native::TransportFuture<'_, ()> {
+                Box::pin(async {})
+            }
+            fn wait_response(
+                &mut self,
+                _: std::time::Duration,
+            ) -> mb_printer_native::TransportFuture<
+                '_,
+                Result<mb_printer_native::WaitOutcome, mb_printer_native::TransportError>,
+            > {
+                Box::pin(async { Ok(mb_printer_native::WaitOutcome::Unavailable) })
+            }
+            fn disconnect(
+                &mut self,
+            ) -> mb_printer_native::TransportFuture<'_, Result<(), mb_printer_native::TransportError>>
+            {
+                Box::pin(async { Ok(()) })
             }
         }
         use mb_printer_core::protocol::{Action, Plan};
