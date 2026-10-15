@@ -3,3 +3,8 @@
 *.mb-assets
 *.capture.json
 
+.agents/
+.claude/
+.direnv/
+.envrc
+skills-lock.json
