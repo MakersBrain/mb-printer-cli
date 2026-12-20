@@ -579,7 +579,7 @@ async fn capabilities(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     authorize(&state, &headers).await?;
     Ok(Json(
-        serde_json::json!({"service":"mb-printer","version":VERSION,"api":"v1","features":["documents","preview-png","jobs","job-idempotency","job-fit","continuous-options","native-document-batch","self-service-grants","dual-stack-loopback","assets","laposte","file-transport","tcp-transport","serial-transport","ipp-transport","ipps-transport"],"max_document_bytes":state.config.max_document_bytes,"printer_definition_count":capabilities::bundled().len()}),
+        serde_json::json!({"service":"mb-printer","version":VERSION,"api":"v1","features":["documents","preview-png","jobs","job-idempotency","job-fit","continuous-options","native-document-batch","self-service-grants","dual-stack-loopback","assets","laposte","file-transport","tcp-transport","serial-transport","ipp-transport","ipps-transport","document-v5"],"max_document_bytes":state.config.max_document_bytes,"printer_definition_count":capabilities::bundled().len()}),
     ))
 }
 async fn printers(State(state): State<ApiState>, headers: HeaderMap) -> Result<Response, ApiError> {
@@ -2515,6 +2515,57 @@ mod tests {
             app.oneshot(request).await.unwrap().status(),
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    #[tokio::test]
+    async fn advertises_and_accepts_document_v5() {
+        use http_body_util::BodyExt;
+        let state = test_state();
+        let token = test_token(&state).await;
+        let app = router(state);
+        let request = |method: http::Method, path: &str, body: Body| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", "localhost:9847")
+                .header("origin", "https://editor.example")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(body)
+                .unwrap()
+        };
+        let response = app
+            .clone()
+            .oneshot(request(
+                http::Method::GET,
+                "/v1/capabilities",
+                Body::empty(),
+            ))
+            .await
+            .unwrap();
+        let capabilities: serde_json::Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert!(
+            capabilities["features"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("document-v5"))
+        );
+        let document = r##"{"version":5,"name":"colour","media":{"width":20000,"height":10000,"unit":"micrometre","dpi":203,"orientation":"landscape","printableBounds":{"x":0,"y":0,"width":20000,"height":10000},"shape":"rectangle","background":"#F5F0E6"},"coordinateSystem":{"unit":"micrometre","origin":"top-left","rounding":"half-away-from-zero"},"elements":[{"type":"rectangle","id":"box","transform":{"x":1000,"y":1000,"width":18000,"height":8000},"zOrder":0,"strokeWidth":0,"fill":true,"fillColor":"#336699","opacityPermille":800}],"resources":[],"fields":[],"extensions":{}}"##;
+        let response = app
+            .oneshot(request(
+                http::Method::POST,
+                "/v1/documents/validate",
+                Body::from(document),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let result: serde_json::Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(result["valid"], true, "{result}");
     }
 
     #[tokio::test]
