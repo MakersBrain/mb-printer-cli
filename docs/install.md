@@ -25,7 +25,7 @@ Copy `target/release/mb-printer` onto `PATH`. Configure an origin before
 starting the service:
 
 ```sh
-mb-printer config set allowed_origins https://labels.example
+mb-printer config set allowed_origins https://studio.example
 mb-printer service run
 ```
 

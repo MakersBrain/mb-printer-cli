@@ -2224,7 +2224,7 @@ mod tests {
             Config {
                 allowed_origins: vec![
                     "https://editor.example".into(),
-                    "https://labels.dev1.makersbrain.net".into(),
+                    "https://studio.dev1.makersbrain.net".into(),
                 ],
                 enable_brother_wifi_configuration: true,
                 printers_path: Some(dir.join("printers.json")),
@@ -2959,7 +2959,7 @@ mod tests {
     async fn hosted_editor_origin_is_exact_and_grants_do_not_cross_origins() {
         let state = test_state();
         let app = router(state.clone());
-        let origin = "https://labels.dev1.makersbrain.net";
+        let origin = "https://studio.dev1.makersbrain.net";
         let allowed = Request::options("/v1/status")
             .header("host", "127.0.0.1:9847")
             .header("origin", origin)
@@ -2977,8 +2977,8 @@ mod tests {
 
         for rejected_origin in [
             "https://labels.dev2.makersbrain.net",
-            "https://labels.dev1.makersbrain.net.evil.example",
-            "https://prefix-labels.dev1.makersbrain.net",
+            "https://studio.dev1.makersbrain.net.evil.example",
+            "https://prefix-studio.dev1.makersbrain.net",
         ] {
             let rejected = Request::options("/v1/status")
                 .header("host", "127.0.0.1:9847")
@@ -3039,7 +3039,7 @@ mod tests {
         );
 
         let wrong_host = Request::get("/v1/capabilities")
-            .header("host", "labels.dev1.makersbrain.net")
+            .header("host", "studio.dev1.makersbrain.net")
             .header("origin", origin)
             .header("authorization", format!("Bearer {token}"))
             .body(Body::empty())
