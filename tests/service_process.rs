@@ -134,7 +134,7 @@ fn exchange(port: u16, secret: &str) -> serde_json::Value {
 fn hosted_editor_preflight_and_grant_are_exact_in_real_service() {
     let directory = tempfile::tempdir().unwrap();
     let config = directory.path().join("config.json");
-    let origin = "https://labels.dev1.makersbrain.net";
+    let origin = "https://studio.dev1.makersbrain.net";
     fs::write(
         &config,
         serde_json::to_vec(&serde_json::json!({"allowed_origins":[origin]})).unwrap(),
@@ -162,7 +162,7 @@ fn hosted_editor_preflight_and_grant_are_exact_in_real_service() {
     );
     assert_eq!(status, 200);
     let headers = headers.to_ascii_lowercase();
-    assert!(headers.contains("access-control-allow-origin: https://labels.dev1.makersbrain.net"));
+    assert!(headers.contains("access-control-allow-origin: https://studio.dev1.makersbrain.net"));
     assert!(headers.contains("access-control-allow-private-network: true"));
 
     let pair = exchange_at_origin(port, &secret, origin);
@@ -177,7 +177,7 @@ fn hosted_editor_preflight_and_grant_are_exact_in_real_service() {
     assert_eq!(status, 200);
     let headers = headers.to_ascii_lowercase();
     assert!(headers.contains("cache-control: no-store"));
-    assert!(headers.contains("access-control-allow-origin: https://labels.dev1.makersbrain.net"));
+    assert!(headers.contains("access-control-allow-origin: https://studio.dev1.makersbrain.net"));
     assert_eq!(
         request(
             port,
@@ -208,7 +208,7 @@ fn hosted_editor_preflight_and_grant_are_exact_in_real_service() {
         "OPTIONS",
         "/v1/status",
         &[
-            ("Origin", "https://labels.dev1.makersbrain.net.evil.example"),
+            ("Origin", "https://studio.dev1.makersbrain.net.evil.example"),
             ("Access-Control-Request-Method", "GET"),
             ("Access-Control-Request-Private-Network", "true"),
         ],
