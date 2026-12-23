@@ -2102,6 +2102,10 @@ fn load_document(path: &Path) -> Result<Document, Box<dyn std::error::Error>> {
             error.into()
         }
     })?;
+    // A v3 file shaped like v4 or v5 parses; it gets the same message.
+    if document.version == 3 {
+        return Err("Version 3 label documents are no longer supported.".into());
+    }
     document.validate().map_err(|errors| {
         errors
             .into_iter()

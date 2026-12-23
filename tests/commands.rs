@@ -143,7 +143,11 @@ fn legacy_direct_inputs_rotation_fit_and_sheet_export_execute() {
         .args(["document", "validate", legacy.to_str().unwrap()])
         .output()
         .unwrap();
-    assert!(!validation.status.success());
+    assert!(
+        !validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
     assert!(
         String::from_utf8_lossy(&validation.stderr)
             .contains("Version 3 label documents are no longer supported."),
