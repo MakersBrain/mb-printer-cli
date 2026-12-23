@@ -144,7 +144,13 @@ fn legacy_direct_inputs_rotation_fit_and_sheet_export_execute() {
         .output()
         .unwrap();
     assert!(
-        validation.status.success(),
+        !validation.status.success(),
+        "{}",
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    assert!(
+        String::from_utf8_lossy(&validation.stderr)
+            .contains("Version 3 label documents are no longer supported."),
         "{}",
         String::from_utf8_lossy(&validation.stderr)
     );
@@ -152,6 +158,25 @@ fn legacy_direct_inputs_rotation_fit_and_sheet_export_execute() {
     let input = directory.path().join("label.json");
     let sheet = directory.path().join("sheet.pdf");
     fs::write(&input, document()).unwrap();
+    let v5 = directory.path().join("label-v5.json");
+    fs::write(
+        &v5,
+        document()
+            .replace(r#""version":4"#, r#""version":5"#)
+            .replace(r#""zones":[]"#, r##""zones":[],"background":"#F5F0E6""##),
+    )
+    .unwrap();
+    for path in [&input, &v5] {
+        let validation = Command::new(binary)
+            .args(["document", "validate", path.to_str().unwrap()])
+            .output()
+            .unwrap();
+        assert!(
+            validation.status.success(),
+            "{}",
+            String::from_utf8_lossy(&validation.stderr)
+        );
+    }
     let export = Command::new(binary)
         .args([
             "document",

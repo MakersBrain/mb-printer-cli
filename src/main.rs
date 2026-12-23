@@ -2095,12 +2095,17 @@ fn validate_document(path: &Path) -> Result<(), Box<dyn std::error::Error>> {
 
 fn load_document(path: &Path) -> Result<Document, Box<dyn std::error::Error>> {
     let text = fs::read_to_string(path)?;
-    let document = Document::from_json(&text).or_else(|_| {
-        mb_printer_core::importer::import_v3(&text).and_then(|value| {
-            Document::from_json(&value.to_string())
-                .map_err(mb_printer_core::importer::ImportError::Json)
-        })
+    let document = Document::from_json(&text).map_err(|error| -> Box<dyn std::error::Error> {
+        if is_v3_document(&text) {
+            "Version 3 label documents are no longer supported.".into()
+        } else {
+            error.into()
+        }
     })?;
+    // A v3 file shaped like v4 or v5 parses; it gets the same message.
+    if document.version == 3 {
+        return Err("Version 3 label documents are no longer supported.".into());
+    }
     document.validate().map_err(|errors| {
         errors
             .into_iter()
@@ -2109,6 +2114,13 @@ fn load_document(path: &Path) -> Result<Document, Box<dyn std::error::Error>> {
             .join("; ")
     })?;
     Ok(document)
+}
+
+/// A v3 document is one whose top-level `version` is 3, as the SDK's former
+/// v3 importer recognised it.
+fn is_v3_document(text: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(text)
+        .is_ok_and(|value| value.get("version").and_then(serde_json::Value::as_u64) == Some(3))
 }
 
 fn load_print_input(
