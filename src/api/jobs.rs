@@ -799,7 +799,7 @@ impl JobExecutor {
                 }
             });
         let (cut, cut_every) = continuous_protocol_options(
-            &document,
+            document,
             &printer,
             request.continuous.as_ref(),
             cut_counter_labels,
@@ -1044,124 +1044,131 @@ impl JobExecutor {
                 .unwrap_or_default()
                 .as_millis();
             let _ = events.send(running.clone());
-            let mut report = |progress: &mb_printer_native::Progress| {
-                running.last_completed_action =
-                    progress.last_completed_action.map(|value| value as u32);
-                running.bytes_written = progress.bytes_written;
-                running.potentially_accepted_write = progress.potentially_accepted_write;
-                let (item, copy) = batch_position(
-                    &plan,
-                    progress.last_completed_action,
-                    request.copies,
-                    documents.len(),
-                );
-                running.batch_item = item;
-                running.batch_copy = copy;
-                running.updated_at_ms = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_millis();
-                let _ = events.send(running.clone());
-            };
-            let execution = match transport {
-                ApiTransport::Capture => {
-                    let mut target = CaptureTransport::new(request.payload_limit);
-                    if matches!(
-                        printer.protocol,
-                        mb_printer_core::capabilities::Protocol::Brother
-                    ) {
-                        let mut response = vec![0; 32];
-                        response[..3].copy_from_slice(&[0x80, 0x20, 0x42]);
-                        target.response = Some(response);
-                    }
-                    execute_cancellable(&plan, target, cancel.clone(), &mut report)
-                }
-                ApiTransport::File { path } => {
-                    WriteTransport::file(std::path::Path::new(&path), request.payload_limit)
-                        .map_err(|error| (error.to_string(), None))
-                        .and_then(|target| {
-                            execute_cancellable(&plan, target, cancel.clone(), &mut report)
-                        })
-                }
-                ApiTransport::Tcp { address } => {
-                    TcpTransport::connect(&address, request.payload_limit, Duration::from_secs(5))
-                        .map_err(|error| (error.to_string(), None))
-                        .and_then(|target| {
-                            execute_cancellable(&plan, target, cancel.clone(), &mut report)
-                        })
-                }
-                ApiTransport::Ipp {
-                    uri,
-                    certificate_pem,
-                } => execute_ipp_cancellable(
-                    &plan,
-                    uri,
-                    certificate_pem,
-                    request.payload_limit,
-                    cancel.clone(),
-                    &mut report,
-                ),
-                ApiTransport::Serial { path, baud } => {
-                    SerialTransport::open(std::path::Path::new(&path), baud, request.payload_limit)
-                        .map_err(|error| (error.to_string(), None))
-                        .and_then(|target| {
-                            execute_cancellable(&plan, target, cancel.clone(), &mut report)
-                        })
-                }
-                #[cfg(all(feature = "bluetooth-linux", target_os = "linux"))]
-                ApiTransport::Rfcomm { address, channel } => {
-                    mb_printer_native::transports::rfcomm::RfcommTransport::bind(
-                        0,
-                        &address,
-                        channel,
-                        request.payload_limit,
-                    )
-                    .map_err(|error| (error, None))
-                    .and_then(|target| {
+            let execution = {
+                let mut report = |progress: &mb_printer_native::Progress| {
+                    running.last_completed_action =
+                        progress.last_completed_action.map(|value| value as u32);
+                    running.bytes_written = progress.bytes_written;
+                    running.potentially_accepted_write = progress.potentially_accepted_write;
+                    let (item, copy) = batch_position(
+                        &plan,
+                        progress.last_completed_action,
+                        request.copies,
+                        documents.len(),
+                    );
+                    running.batch_item = item;
+                    running.batch_copy = copy;
+                    running.updated_at_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis();
+                    let _ = events.send(running.clone());
+                };
+                match transport {
+                    ApiTransport::Capture => {
+                        let mut target = CaptureTransport::new(request.payload_limit);
+                        if matches!(
+                            printer.protocol,
+                            mb_printer_core::capabilities::Protocol::Brother
+                        ) {
+                            let mut response = vec![0; 32];
+                            response[..3].copy_from_slice(&[0x80, 0x20, 0x42]);
+                            target.response = Some(response);
+                        }
                         execute_cancellable(&plan, target, cancel.clone(), &mut report)
-                    })
-                }
-                #[cfg(not(all(feature = "bluetooth-linux", target_os = "linux")))]
-                ApiTransport::Rfcomm { .. } => {
-                    Err(("RFCOMM support is unavailable in this build".into(), None))
-                }
-                #[cfg(feature = "usb")]
-                ApiTransport::Usb {
-                    vid,
-                    pid,
-                    interface,
-                    out,
-                    input,
-                } => crate::transport::usb::UsbTransport::open(
-                    vid,
-                    pid,
-                    interface,
-                    out,
-                    input,
-                    request.payload_limit,
-                )
-                .map_err(|error| (error.to_string(), None))
-                .and_then(|target| execute_cancellable(&plan, target, cancel.clone(), &mut report)),
-                #[cfg(not(feature = "usb"))]
-                ApiTransport::Usb { .. } => {
-                    Err(("USB support is unavailable in this build".into(), None))
-                }
-                #[cfg(feature = "bluetooth")]
-                ApiTransport::Ble { address } => worker_runtime
-                    .block_on(crate::transport::bluetooth::BleTransport::connect(
+                    }
+                    ApiTransport::File { path } => {
+                        WriteTransport::file(std::path::Path::new(&path), request.payload_limit)
+                            .map_err(|error| (error.to_string(), None))
+                            .and_then(|target| {
+                                execute_cancellable(&plan, target, cancel.clone(), &mut report)
+                            })
+                    }
+                    ApiTransport::Tcp { address } => TcpTransport::connect(
                         &address,
                         request.payload_limit,
-                    ))
+                        Duration::from_secs(5),
+                    )
                     .map_err(|error| (error.to_string(), None))
                     .and_then(|target| {
                         execute_cancellable(&plan, target, cancel.clone(), &mut report)
                     }),
-                #[cfg(not(feature = "bluetooth"))]
-                ApiTransport::Ble { .. } => {
-                    Err(("BLE support is unavailable in this build".into(), None))
+                    ApiTransport::Ipp {
+                        uri,
+                        certificate_pem,
+                    } => execute_ipp_cancellable(
+                        &plan,
+                        uri,
+                        certificate_pem,
+                        request.payload_limit,
+                        cancel.clone(),
+                        &mut report,
+                    ),
+                    ApiTransport::Serial { path, baud } => SerialTransport::open(
+                        std::path::Path::new(&path),
+                        baud,
+                        request.payload_limit,
+                    )
+                    .map_err(|error| (error.to_string(), None))
+                    .and_then(|target| {
+                        execute_cancellable(&plan, target, cancel.clone(), &mut report)
+                    }),
+                    #[cfg(all(feature = "bluetooth-linux", target_os = "linux"))]
+                    ApiTransport::Rfcomm { address, channel } => {
+                        mb_printer_native::transports::rfcomm::RfcommTransport::bind(
+                            0,
+                            &address,
+                            channel,
+                            request.payload_limit,
+                        )
+                        .map_err(|error| (error, None))
+                        .and_then(|target| {
+                            execute_cancellable(&plan, target, cancel.clone(), &mut report)
+                        })
+                    }
+                    #[cfg(not(all(feature = "bluetooth-linux", target_os = "linux")))]
+                    ApiTransport::Rfcomm { .. } => {
+                        Err(("RFCOMM support is unavailable in this build".into(), None))
+                    }
+                    #[cfg(feature = "usb")]
+                    ApiTransport::Usb {
+                        vid,
+                        pid,
+                        interface,
+                        out,
+                        input,
+                    } => crate::transport::usb::UsbTransport::open(
+                        vid,
+                        pid,
+                        interface,
+                        out,
+                        input,
+                        request.payload_limit,
+                    )
+                    .map_err(|error| (error.to_string(), None))
+                    .and_then(|target| {
+                        execute_cancellable(&plan, target, cancel.clone(), &mut report)
+                    }),
+                    #[cfg(not(feature = "usb"))]
+                    ApiTransport::Usb { .. } => {
+                        Err(("USB support is unavailable in this build".into(), None))
+                    }
+                    #[cfg(feature = "bluetooth")]
+                    ApiTransport::Ble { address } => worker_runtime
+                        .block_on(crate::transport::bluetooth::BleTransport::connect(
+                            &address,
+                            request.payload_limit,
+                        ))
+                        .map_err(|error| (error.to_string(), None))
+                        .and_then(|target| {
+                            execute_cancellable(&plan, target, cancel.clone(), &mut report)
+                        }),
+                    #[cfg(not(feature = "bluetooth"))]
+                    ApiTransport::Ble { .. } => {
+                        Err(("BLE support is unavailable in this build".into(), None))
+                    }
                 }
             };
-            drop(report);
             match execution {
                 Ok(progress) => {
                     running.state = if cancel.load(Ordering::Acquire) {
