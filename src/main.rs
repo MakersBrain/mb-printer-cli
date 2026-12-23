@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use clap::Parser;
+#[cfg(feature = "snmp")]
+use fs2::FileExt as _;
 use mb_printer_cli::{
     api::{self, ApiState},
     assets,
     auth::{self, AuthStore},
     cli::{
         AssetCommand, AssetImportCommand, Cli, CloudCommand, Command, ConfigCommand,
-        DocumentCommand, EndpointCommand, GrantCommand, PrinterCommand, PrinterWifiCommand,
-        ServiceCommand, ServiceWifiCommand, SettingsCommand, TestPattern,
+        DocumentCommand, EndpointCommand, GrantCommand, PrinterCommand, PrinterSnmpCommand,
+        PrinterWifiCommand, ServiceCommand, ServiceWifiCommand, SettingsCommand, TestPattern,
     },
     config, laposte,
     output::{self, CommandOutput, OutputFormat, Warning},
     printer_ops,
-    printers::{Printer, PrinterEndpoint, PrinterStore, PrinterTransport},
+    printers::{
+        Printer, PrinterEndpoint, PrinterStore, PrinterTransport, SnmpConfig, SnmpPassword,
+    },
     raster,
     transport::{
         self, CaptureTransport, PhysicalEvent, SerialTransport, TcpTransport, WriteTransport,
@@ -22,6 +26,7 @@ use mb_printer_core::{
     Document, capabilities,
     protocol::{self, Options, Plan},
 };
+use mb_printer_native::WriteKind;
 use serde_json::json;
 use std::{
     fs,
@@ -481,13 +486,16 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         .as_deref()
                         .ok_or("Wi-Fi configuration requires --transport")?;
                     if let Some(path) = uri.strip_prefix("file:") {
-                        WriteTransport::file(Path::new(path), command.len())?.write(&command)?;
+                        let mut target = WriteTransport::file(Path::new(path), command.len())?;
+                        target.write(&command, WriteKind::Command).await?;
                     } else if let Some(address) = uri.strip_prefix("tcp://") {
-                        TcpTransport::connect(address, command.len(), Duration::from_secs(5))?
-                            .write(&command)?;
+                        let mut target =
+                            TcpTransport::connect(address, command.len(), Duration::from_secs(5))?;
+                        target.write(&command, WriteKind::Command).await?;
                     } else if let Some(path) = uri.strip_prefix("serial:") {
-                        SerialTransport::open(Path::new(path), baud, command.len())?
-                            .write(&command)?;
+                        let mut target =
+                            SerialTransport::open(Path::new(path), baud, command.len())?;
+                        target.write(&command, WriteKind::Command).await?;
                     } else if let Some(spec) = uri.strip_prefix("rfcomm:") {
                         #[cfg(all(feature = "bluetooth-linux", target_os = "linux"))]
                         {
@@ -499,7 +507,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                                     channel,
                                     command.len(),
                                 )?;
-                            target.write(&command)?;
+                            target.write(&command, WriteKind::Command).await?;
                         }
                         #[cfg(not(all(feature = "bluetooth-linux", target_os = "linux")))]
                         {
@@ -569,7 +577,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                 let mut transport = SerialTransport::open(Path::new(path), 115_200, 128)?;
                 println!(
                     "{}",
-                    serde_json::to_string_pretty(&query_brother_status(&mut transport)?)?
+                    serde_json::to_string_pretty(&query_brother_status(&mut transport).await?)?
                 );
             } else if let Some(spec) = target
                 .printer
@@ -586,7 +594,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
                         )?;
                     println!(
                         "{}",
-                        serde_json::to_string_pretty(&query_brother_status(&mut transport)?)?
+                        serde_json::to_string_pretty(&query_brother_status(&mut transport).await?)?
                     );
                 }
                 #[cfg(not(all(feature = "bluetooth-linux", target_os = "linux")))]
@@ -1154,6 +1162,7 @@ async fn discover(
                     .unwrap_or_else(|| "Unknown printer".into()),
                 candidate.model.clone().unwrap_or_else(|| "unknown".into()),
                 candidate.transport.clone(),
+                candidate.addresses.join(", "),
                 candidate.endpoint.clone(),
             ]
         })
@@ -1162,7 +1171,7 @@ async fn discover(
         format,
         &CommandOutput::new(
             &candidates,
-            output::table(&["NAME", "MODEL", "VIA", "ENDPOINT"], &rows),
+            output::table(&["NAME", "MODEL", "VIA", "ADDRESSES", "ENDPOINT"], &rows),
             output::text_rows(&rows),
         )
         .warnings(warnings),
@@ -1214,10 +1223,11 @@ fn emit_printer(
         .map(|endpoint| endpoint.transport.uri())
         .collect::<Vec<_>>()
         .join(", ");
+    let redacted = printer.redacted_value();
     output::emit(
         format,
         &CommandOutput::new(
-            printer,
+            &redacted,
             format!(
                 "{action} printer {}\nModel: {}\nEndpoint: {endpoints}",
                 printer.name, printer.model
@@ -1300,6 +1310,11 @@ async fn printer_command(
     let mut store = PrinterStore::load(path)?;
     match command {
         PrinterCommand::List => {
+            let redacted = store
+                .printers
+                .iter()
+                .map(Printer::redacted_value)
+                .collect::<Vec<_>>();
             let rows = store
                 .printers
                 .iter()
@@ -1324,7 +1339,7 @@ async fn printer_command(
             output::emit(
                 format,
                 &CommandOutput::new(
-                    &store.printers,
+                    &redacted,
                     output::table(&["NAME", "MODEL", "ENDPOINT", "DEFAULT"], &rows),
                     output::text_rows(&rows),
                 ),
@@ -1623,8 +1638,170 @@ async fn printer_command(
         PrinterCommand::Wifi { command } => {
             printer_wifi(command, &store, format).await?;
         }
+        PrinterCommand::Snmp { command } => {
+            printer_snmp(command, &mut store, path, format).await?;
+        }
     }
     Ok(())
+}
+
+async fn printer_snmp(
+    command: PrinterSnmpCommand,
+    store: &mut PrinterStore,
+    path: &Path,
+    format: OutputFormat,
+) -> Result<(), Box<dyn std::error::Error>> {
+    match command {
+        PrinterSnmpCommand::Configure {
+            printer,
+            endpoint,
+            password_stdin,
+            manufacturer,
+            firmware,
+            qualification_id,
+            endpoint_generation,
+        } => {
+            endpoint.parse::<std::net::SocketAddr>().map_err(
+                |_| "--endpoint must be an IP address and port, for example 192.0.2.10:161",
+            )?;
+            if !password_stdin {
+                return Err(
+                    "use --password-stdin so the SNMP password never appears in process arguments"
+                        .into(),
+                );
+            }
+            let mut password = String::new();
+            use std::io::Read as _;
+            std::io::stdin().read_to_string(&mut password)?;
+            while password.ends_with(['\n', '\r']) {
+                password.pop();
+            }
+            let password = SnmpPassword::new(password)?;
+            let printer = store
+                .find_mut(&printer)
+                .ok_or_else(|| format!("printer {printer} was not found"))?;
+            printer.snmp = Some(SnmpConfig {
+                endpoint,
+                password,
+                manufacturer,
+                firmware,
+                qualification_id,
+                endpoint_generation,
+            });
+            let printer = printer.clone();
+            store.save(path)?;
+            emit_printer(&printer, format, "Configured SNMP for")?;
+        }
+        PrinterSnmpCommand::Inspect { printer } => {
+            #[cfg(feature = "snmp")]
+            {
+                let printer = store
+                    .find(&printer)
+                    .ok_or_else(|| format!("printer {printer} was not found"))?;
+                let (client, qualified) = qualified_snmp_printer(printer)?;
+                let inventory = client.inspect_firmware(&qualified).await?;
+                emit_serialized(format, &inventory)?;
+            }
+            #[cfg(not(feature = "snmp"))]
+            {
+                let _ = (printer, store, format);
+                return Err("SNMP inspection requires the snmp Cargo feature".into());
+            }
+        }
+        PrinterSnmpCommand::Set {
+            printer,
+            property,
+            value,
+        } => {
+            #[cfg(feature = "snmp")]
+            {
+                let _operation_lock = snmp_operation_lock(path)?;
+                let printer = store
+                    .find(&printer)
+                    .ok_or_else(|| format!("printer {printer} was not found"))?;
+                if printer
+                    .snmp
+                    .as_ref()
+                    .is_none_or(|config| config.firmware.is_none())
+                {
+                    return Err(
+                        "SNMP writes require an exact --firmware binding in `printer snmp configure`"
+                            .into(),
+                    );
+                }
+                let (client, qualified) = qualified_snmp_printer(printer)?;
+                let property = mb_printer_core::snmp::ObjectKey::new(property)?;
+                let outcome = client
+                    .set_property(
+                        &qualified,
+                        &property,
+                        mb_printer_core::snmp::SetValue::Text(value),
+                    )
+                    .await?;
+                emit_serialized(format, &outcome)?;
+            }
+            #[cfg(not(feature = "snmp"))]
+            {
+                let _ = (printer, property, value, store, format);
+                return Err("SNMP writes require the snmp Cargo feature".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "snmp")]
+fn snmp_operation_lock(path: &Path) -> Result<fs::File, Box<dyn std::error::Error>> {
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(path.with_extension("snmp.lock"))?;
+    lock.try_lock_exclusive()
+        .map_err(|_| "another SNMP write is already in progress")?;
+    Ok(lock)
+}
+
+#[cfg(feature = "snmp")]
+fn qualified_snmp_printer(
+    printer: &Printer,
+) -> Result<
+    (
+        mb_printer_native::snmp_properties::PrinterClient,
+        mb_printer_native::snmp_properties::QualifiedPrinter,
+    ),
+    Box<dyn std::error::Error>,
+> {
+    use mb_printer_core::snmp::DeviceQualification;
+    use mb_printer_native::transports::snmp::{ClientLimits, Community, Credentials};
+
+    let config = printer
+        .snmp
+        .as_ref()
+        .ok_or_else(|| format!("printer {} has no SNMP configuration", printer.name))?;
+    let qualification = DeviceQualification {
+        manufacturer: config.manufacturer.clone(),
+        models: vec![printer.model.clone()],
+        firmware: config.firmware.clone(),
+        qualification_id: config.qualification_id.clone(),
+    };
+    let client = mb_printer_native::snmp_properties::PrinterClient::brother_mfp(
+        qualification.clone(),
+        ClientLimits::default(),
+    )?;
+    let community = Community::new(config.password.expose().as_bytes().to_vec())?;
+    let qualified = mb_printer_native::snmp_properties::QualifiedPrinter {
+        printer_id: printer.id.clone(),
+        endpoint: config.endpoint.parse()?,
+        endpoint_generation: config.endpoint_generation,
+        manufacturer: config.manufacturer.clone(),
+        model: printer.model.clone(),
+        firmware: config.firmware.clone(),
+        qualification,
+        credentials: Credentials::V2c(community),
+    };
+    Ok((client, qualified))
 }
 
 async fn printer_status(
@@ -1683,7 +1860,9 @@ async fn printer_status(
         })),
         PrinterTransport::Serial { path, baud } => {
             let mut target = SerialTransport::open(path, *baud, 128)?;
-            Ok(serde_json::to_value(query_brother_status(&mut target)?)?)
+            Ok(serde_json::to_value(
+                query_brother_status(&mut target).await?,
+            )?)
         }
         _ => Ok(json!({
             "printer": printer.name,
@@ -2440,7 +2619,7 @@ async fn execute_plan_inner(
             response[..3].copy_from_slice(&[0x80, 0x20, 0x42]);
             target.response = Some(response);
         }
-        let progress = mb_printer_native::execute(plan, &mut target)?;
+        let progress = mb_printer_native::execute(plan, &mut target).await?;
         let encoded = transport::capture_json(plan, &target)?;
         if let Some(path) = &options.capture {
             fs::write(path, encoded)?;
@@ -2462,9 +2641,9 @@ async fn execute_plan_inner(
         .ok_or("--transport is required unless --dry-run is used")?;
     let progress = if let Some(path) = uri.strip_prefix("file:") {
         let mut target = WriteTransport::file(Path::new(path), options.payload_limit)?;
-        mb_printer_native::execute(plan, &mut target)?
+        mb_printer_native::execute(plan, &mut target).await?
     } else if uri.starts_with("ipp://") || uri.starts_with("ipps://") {
-        execute_ipp_plan(plan, uri, options.payload_limit)?
+        execute_ipp_plan(plan, uri, options.payload_limit).await?
     } else if let Some(address) = uri.strip_prefix("tcp://") {
         if plan.protocol == mb_printer_core::capabilities::Protocol::Brother
             && address
@@ -2475,16 +2654,17 @@ async fn execute_plan_inner(
                 plan,
                 &format!("ipp://{address}/ipp/print"),
                 options.payload_limit,
-            )?
+            )
+            .await?
         } else {
             let mut target =
                 TcpTransport::connect(address, options.payload_limit, Duration::from_secs(5))?;
-            mb_printer_native::execute(plan, &mut target)?
+            mb_printer_native::execute(plan, &mut target).await?
         }
     } else if let Some(path) = uri.strip_prefix("serial:") {
         let mut target =
             SerialTransport::open(Path::new(path), options.baud, options.payload_limit)?;
-        mb_printer_native::execute(plan, &mut target)?
+        mb_printer_native::execute(plan, &mut target).await?
     } else if let Some(spec) = uri.strip_prefix("rfcomm:") {
         #[cfg(all(feature = "bluetooth-linux", target_os = "linux"))]
         {
@@ -2495,7 +2675,7 @@ async fn execute_plan_inner(
                 channel,
                 options.payload_limit,
             )?;
-            mb_printer_native::execute(plan, &mut target)?
+            mb_printer_native::execute(plan, &mut target).await?
         }
         #[cfg(not(all(feature = "bluetooth-linux", target_os = "linux")))]
         {
@@ -2507,7 +2687,7 @@ async fn execute_plan_inner(
         {
             let mut target =
                 transport::bluetooth::BleTransport::connect(address, options.payload_limit).await?;
-            mb_printer_native::execute(plan, &mut target)?
+            mb_printer_native::execute(plan, &mut target).await?
         }
         #[cfg(not(feature = "bluetooth"))]
         {
@@ -2548,7 +2728,7 @@ async fn execute_plan_inner(
                 input,
                 options.payload_limit,
             )?;
-            mb_printer_native::execute(plan, &mut target)?
+            mb_printer_native::execute(plan, &mut target).await?
         }
         #[cfg(not(feature = "usb"))]
         {
@@ -2569,7 +2749,7 @@ async fn execute_plan_inner(
     Ok(())
 }
 
-fn execute_ipp_plan(
+async fn execute_ipp_plan(
     plan: &Plan,
     uri: &str,
     payload_limit: usize,
@@ -2593,7 +2773,7 @@ fn execute_ipp_plan(
     let mut response = vec![0; 32];
     response[..3].copy_from_slice(&[0x80, 0x20, 0x42]);
     capture.response = Some(response);
-    let progress = mb_printer_native::execute(plan, &mut capture)?;
+    let progress = mb_printer_native::execute(plan, &mut capture).await?;
     let document = capture
         .events
         .iter()
@@ -2661,11 +2841,11 @@ fn write_owner_only(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     }
 }
 
-fn query_brother_status<T: mb_printer_native::Transport>(
+async fn query_brother_status<T: mb_printer_native::Transport>(
     transport: &mut T,
 ) -> Result<mb_printer_core::protocol::brother::status::BrotherStatus, Box<dyn std::error::Error>> {
-    transport.write(b"\x1biS")?;
-    match transport.wait_response(3_000)? {
+    transport.write(b"\x1biS", WriteKind::Command).await?;
+    match transport.wait_response(Duration::from_secs(3)).await? {
         mb_printer_native::WaitOutcome::Response(bytes) => {
             Ok(printer_ops::parse_brother_status(&bytes)?)
         }

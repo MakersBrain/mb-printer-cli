@@ -7,7 +7,9 @@ versioned path and a migration note.
 
 ## Unreleased
 
-No changes yet.
+- Add owner-only, redacted persistent SNMP configuration and saved-printer
+  firmware inspection.
+- Add allowlisted, no-retry SNMP property writes with read-back verification.
 
 ## 0.1.0
 

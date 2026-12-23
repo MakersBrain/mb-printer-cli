@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 //! Native file, TCP, serial-device and capture transports.
 use mb_printer_core::protocol::Plan;
-use mb_printer_native::{Transport, WaitOutcome};
+use mb_printer_native::{
+    NotificationSupport, Transport, TransportError, TransportErrorKind, TransportFuture,
+    WaitOutcome, WriteKind,
+};
 use serde::Serialize;
 use std::{
     fs::File,
@@ -19,6 +22,40 @@ pub enum PhysicalEvent {
     Write { bytes: Vec<u8> },
     Delay { milliseconds: u64 },
     Wait { timeout_ms: u64 },
+}
+
+/// Wraps a blocking transport failure in the SDK's redacted error type.
+fn transport_error(error: impl std::fmt::Display) -> TransportError {
+    TransportError::new(TransportErrorKind::Io, error.to_string())
+}
+
+/// Drives one asynchronous transport operation from a synchronous device path.
+///
+/// The ambient runtime is borrowed whenever there is one, so transports that
+/// own runtime resources (BLE peripherals, timers) keep working. On a
+/// multi-threaded runtime the call is wrapped in `block_in_place` so blocking a
+/// worker thread never starves the scheduler; outside any runtime a private
+/// single-threaded runtime is built for the call.
+pub fn block_on<F: std::future::Future>(future: F) -> Result<F::Output, String> {
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        return Ok(
+            if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::CurrentThread {
+                handle.block_on(future)
+            } else {
+                tokio::task::block_in_place(|| handle.block_on(future))
+            },
+        );
+    }
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|error| error.to_string())
+        .map(|runtime| runtime.block_on(future))
+}
+
+/// Milliseconds observed by capture transports, saturating on overflow.
+fn duration_millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
 pub struct CaptureTransport {
@@ -39,23 +76,48 @@ impl Transport for CaptureTransport {
     fn payload_limit(&self) -> usize {
         self.payload_limit
     }
-    fn subscribe_notifications(&mut self) -> Result<(), String> {
-        self.events.push(PhysicalEvent::Subscribe);
-        Ok(())
+    fn subscribe_notifications(
+        &mut self,
+    ) -> TransportFuture<'_, Result<NotificationSupport, TransportError>> {
+        Box::pin(async move {
+            self.events.push(PhysicalEvent::Subscribe);
+            Ok(NotificationSupport::Subscribed)
+        })
     }
-    fn write(&mut self, b: &[u8]) -> Result<(), String> {
-        self.events.push(PhysicalEvent::Write { bytes: b.to_vec() });
-        Ok(())
+    fn write<'a>(
+        &'a mut self,
+        b: &'a [u8],
+        _: WriteKind,
+    ) -> TransportFuture<'a, Result<(), TransportError>> {
+        Box::pin(async move {
+            self.events.push(PhysicalEvent::Write { bytes: b.to_vec() });
+            Ok(())
+        })
     }
-    fn delay_monotonic(&mut self, milliseconds: u64) {
-        self.events.push(PhysicalEvent::Delay { milliseconds });
+    // A capture never sleeps; the delay is recorded as a physical event.
+    fn delay(&mut self, duration: Duration) -> TransportFuture<'_, ()> {
+        Box::pin(async move {
+            self.events.push(PhysicalEvent::Delay {
+                milliseconds: duration_millis(duration),
+            });
+        })
     }
-    fn wait_response(&mut self, timeout_ms: u64) -> Result<WaitOutcome, String> {
-        self.events.push(PhysicalEvent::Wait { timeout_ms });
-        Ok(self
-            .response
-            .clone()
-            .map_or(WaitOutcome::Timeout, WaitOutcome::Response))
+    fn wait_response(
+        &mut self,
+        timeout: Duration,
+    ) -> TransportFuture<'_, Result<WaitOutcome, TransportError>> {
+        Box::pin(async move {
+            self.events.push(PhysicalEvent::Wait {
+                timeout_ms: duration_millis(timeout),
+            });
+            Ok(self
+                .response
+                .clone()
+                .map_or(WaitOutcome::Timeout, WaitOutcome::Response))
+        })
+    }
+    fn disconnect(&mut self) -> TransportFuture<'_, Result<(), TransportError>> {
+        Box::pin(async { Ok(()) })
     }
 }
 
@@ -75,17 +137,29 @@ impl Transport for WriteTransport {
     fn payload_limit(&self) -> usize {
         self.payload_limit
     }
-    fn subscribe_notifications(&mut self) -> Result<(), String> {
-        Ok(())
+    fn subscribe_notifications(
+        &mut self,
+    ) -> TransportFuture<'_, Result<NotificationSupport, TransportError>> {
+        Box::pin(async { Ok(NotificationSupport::Unavailable) })
     }
-    fn write(&mut self, b: &[u8]) -> Result<(), String> {
-        self.writer.write_all(b).map_err(|e| e.to_string())
+    fn write<'a>(
+        &'a mut self,
+        b: &'a [u8],
+        _: WriteKind,
+    ) -> TransportFuture<'a, Result<(), TransportError>> {
+        Box::pin(async move { self.writer.write_all(b).map_err(transport_error) })
     }
-    fn delay_monotonic(&mut self, ms: u64) {
-        thread::sleep(Duration::from_millis(ms))
+    fn delay(&mut self, duration: Duration) -> TransportFuture<'_, ()> {
+        Box::pin(async move { thread::sleep(duration) })
     }
-    fn wait_response(&mut self, _: u64) -> Result<WaitOutcome, String> {
-        Ok(WaitOutcome::Unavailable)
+    fn wait_response(
+        &mut self,
+        _: Duration,
+    ) -> TransportFuture<'_, Result<WaitOutcome, TransportError>> {
+        Box::pin(async { Ok(WaitOutcome::Unavailable) })
+    }
+    fn disconnect(&mut self) -> TransportFuture<'_, Result<(), TransportError>> {
+        Box::pin(async move { self.writer.flush().map_err(transport_error) })
     }
 }
 
@@ -109,36 +183,48 @@ impl Transport for SerialTransport {
     fn payload_limit(&self) -> usize {
         self.payload_limit
     }
-    fn subscribe_notifications(&mut self) -> Result<(), String> {
-        Ok(())
+    fn subscribe_notifications(
+        &mut self,
+    ) -> TransportFuture<'_, Result<NotificationSupport, TransportError>> {
+        Box::pin(async { Ok(NotificationSupport::Unavailable) })
     }
-    fn write(&mut self, b: &[u8]) -> Result<(), String> {
-        self.port.write_all(b).map_err(|e| e.to_string())
+    fn write<'a>(
+        &'a mut self,
+        b: &'a [u8],
+        _: WriteKind,
+    ) -> TransportFuture<'a, Result<(), TransportError>> {
+        Box::pin(async move { self.port.write_all(b).map_err(transport_error) })
     }
-    fn delay_monotonic(&mut self, ms: u64) {
-        thread::sleep(Duration::from_millis(ms))
+    fn delay(&mut self, duration: Duration) -> TransportFuture<'_, ()> {
+        Box::pin(async move { thread::sleep(duration) })
     }
-    fn wait_response(&mut self, timeout: u64) -> Result<WaitOutcome, String> {
-        self.port
-            .set_timeout(Duration::from_millis(timeout))
-            .map_err(|e| e.to_string())?;
-        let mut b = vec![0; 4096];
-        match self.port.read(&mut b) {
-            Ok(0) => Ok(WaitOutcome::Unavailable),
-            Ok(n) => {
-                b.truncate(n);
-                Ok(WaitOutcome::Response(b))
+    fn wait_response(
+        &mut self,
+        timeout: Duration,
+    ) -> TransportFuture<'_, Result<WaitOutcome, TransportError>> {
+        Box::pin(async move {
+            self.port.set_timeout(timeout).map_err(transport_error)?;
+            let mut b = vec![0; 4096];
+            match self.port.read(&mut b) {
+                Ok(0) => Ok(WaitOutcome::Unavailable),
+                Ok(n) => {
+                    b.truncate(n);
+                    Ok(WaitOutcome::Response(b))
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                    ) =>
+                {
+                    Ok(WaitOutcome::Timeout)
+                }
+                Err(e) => Err(transport_error(e)),
             }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-                ) =>
-            {
-                Ok(WaitOutcome::Timeout)
-            }
-            Err(e) => Err(e.to_string()),
-        }
+        })
+    }
+    fn disconnect(&mut self) -> TransportFuture<'_, Result<(), TransportError>> {
+        Box::pin(async move { self.port.flush().map_err(transport_error) })
     }
 }
 
@@ -147,6 +233,12 @@ pub struct NativeDevice {
     pub transport: String,
     pub address: String,
     pub name: Option<String>,
+    /// Internal discovery evidence; omitted from the stable JSON contract.
+    #[serde(skip)]
+    pub usb_printer_class: bool,
+    /// Model learned from an explicit, read-only live probe.
+    #[serde(skip)]
+    pub probed_model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub vendor_id: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -211,6 +303,8 @@ pub fn discover_serial(include_unknown: bool) -> io::Result<Vec<NativeDevice>> {
                 transport: "serial".into(),
                 address: port.port_name,
                 name,
+                usb_printer_class: false,
+                probed_model: None,
                 vendor_id,
                 product_id,
                 serial_number,
@@ -231,6 +325,8 @@ pub fn discover_rfcomm() -> io::Result<Vec<NativeDevice>> {
             transport: "rfcomm".into(),
             address: device.address,
             name: Some(device.name),
+            usb_printer_class: false,
+            probed_model: None,
             vendor_id: None,
             product_id: None,
             serial_number: None,
@@ -253,22 +349,27 @@ pub mod bluetooth {
     };
     use futures_util::{Stream, StreamExt};
     use std::pin::Pin;
-    use tokio::runtime::Handle;
-    pub async fn discover() -> io::Result<Vec<NativeDevice>> {
+    pub async fn discover(scan_timeout: Duration) -> io::Result<Vec<NativeDevice>> {
+        let deadline = tokio::time::Instant::now() + scan_timeout;
         let manager = Manager::new().await.map_err(io::Error::other)?;
+        let adapters = manager.adapters().await.map_err(io::Error::other)?;
         let mut found = Vec::new();
-        for adapter in manager.adapters().await.map_err(io::Error::other)? {
+        for adapter in &adapters {
             adapter
                 .start_scan(ScanFilter::default())
                 .await
                 .map_err(io::Error::other)?;
-            tokio::time::sleep(Duration::from_millis(800)).await;
+        }
+        tokio::time::sleep_until(deadline).await;
+        for adapter in adapters {
             for peripheral in adapter.peripherals().await.map_err(io::Error::other)? {
                 let properties = peripheral.properties().await.map_err(io::Error::other)?;
                 found.push(NativeDevice {
                     transport: "ble".into(),
                     address: peripheral.address().to_string(),
                     name: properties.and_then(|p| p.local_name),
+                    usb_printer_class: false,
+                    probed_model: None,
                     vendor_id: None,
                     product_id: None,
                     serial_number: None,
@@ -282,7 +383,6 @@ pub mod bluetooth {
         Ok(found)
     }
     pub struct BleTransport {
-        handle: Handle,
         peripheral: Peripheral,
         write: Characteristic,
         notify: Option<Characteristic>,
@@ -340,7 +440,6 @@ pub mod bluetooth {
                                 .find(|c| c.properties.contains(CharPropFlags::NOTIFY))
                                 .cloned();
                             return Ok(Self {
-                                handle: Handle::current(),
                                 peripheral,
                                 write,
                                 notify,
@@ -364,57 +463,75 @@ pub mod bluetooth {
                 "BLE peripheral not found",
             ))
         }
-        fn block<F: std::future::Future>(&self, future: F) -> F::Output {
-            tokio::task::block_in_place(|| self.handle.block_on(future))
-        }
     }
     impl Transport for BleTransport {
         fn payload_limit(&self) -> usize {
             self.payload_limit
         }
-        fn subscribe_notifications(&mut self) -> Result<(), String> {
-            let Some(characteristic) = self.notify.clone() else {
-                return Ok(());
-            };
-            self.block(self.peripheral.subscribe(&characteristic))
-                .map_err(|e| e.to_string())?;
-            self.notifications = Some(
-                self.block(self.peripheral.notifications())
-                    .map_err(|e| e.to_string())?,
-            );
-            Ok(())
+        fn subscribe_notifications(
+            &mut self,
+        ) -> TransportFuture<'_, Result<NotificationSupport, TransportError>> {
+            Box::pin(async move {
+                let Some(characteristic) = self.notify.clone() else {
+                    return Ok(NotificationSupport::Unavailable);
+                };
+                self.peripheral
+                    .subscribe(&characteristic)
+                    .await
+                    .map_err(transport_error)?;
+                self.notifications = Some(
+                    self.peripheral
+                        .notifications()
+                        .await
+                        .map_err(transport_error)?,
+                );
+                Ok(NotificationSupport::Subscribed)
+            })
         }
-        fn write(&mut self, b: &[u8]) -> Result<(), String> {
-            let kind = if self
-                .write
-                .properties
-                .contains(CharPropFlags::WRITE_WITHOUT_RESPONSE)
-            {
-                WriteType::WithoutResponse
-            } else {
-                WriteType::WithResponse
-            };
-            self.block(self.peripheral.write(&self.write, b, kind))
-                .map_err(|e| e.to_string())
+        fn write<'a>(
+            &'a mut self,
+            b: &'a [u8],
+            _: WriteKind,
+        ) -> TransportFuture<'a, Result<(), TransportError>> {
+            Box::pin(async move {
+                let kind = if self
+                    .write
+                    .properties
+                    .contains(CharPropFlags::WRITE_WITHOUT_RESPONSE)
+                {
+                    WriteType::WithoutResponse
+                } else {
+                    WriteType::WithResponse
+                };
+                self.peripheral
+                    .write(&self.write, b, kind)
+                    .await
+                    .map_err(transport_error)
+            })
         }
-        fn delay_monotonic(&mut self, ms: u64) {
-            thread::sleep(Duration::from_millis(ms))
+        fn delay(&mut self, duration: Duration) -> TransportFuture<'_, ()> {
+            Box::pin(tokio::time::sleep(duration))
         }
-        fn wait_response(&mut self, timeout: u64) -> Result<WaitOutcome, String> {
-            let handle = self.handle.clone();
-            let Some(stream) = self.notifications.as_mut() else {
-                return Ok(WaitOutcome::Unavailable);
-            };
-            match tokio::task::block_in_place(|| {
-                handle.block_on(tokio::time::timeout(
-                    Duration::from_millis(timeout),
-                    stream.next(),
-                ))
-            }) {
-                Ok(Some(value)) => Ok(WaitOutcome::Response(value.value)),
-                Ok(None) => Ok(WaitOutcome::Unavailable),
-                Err(_) => Ok(WaitOutcome::Timeout),
-            }
+        fn wait_response(
+            &mut self,
+            timeout: Duration,
+        ) -> TransportFuture<'_, Result<WaitOutcome, TransportError>> {
+            Box::pin(async move {
+                let Some(stream) = self.notifications.as_mut() else {
+                    return Ok(WaitOutcome::Unavailable);
+                };
+                match tokio::time::timeout(timeout, stream.next()).await {
+                    Ok(Some(value)) => Ok(WaitOutcome::Response(value.value)),
+                    Ok(None) => Ok(WaitOutcome::Unavailable),
+                    Err(_) => Ok(WaitOutcome::Timeout),
+                }
+            })
+        }
+        fn disconnect(&mut self) -> TransportFuture<'_, Result<(), TransportError>> {
+            Box::pin(async move {
+                self.notifications = None;
+                self.peripheral.disconnect().await.map_err(transport_error)
+            })
         }
     }
 }
@@ -506,48 +623,71 @@ pub mod usb {
             // 200-byte Brother invalidate command.
             usize::MAX
         }
-        fn subscribe_notifications(&mut self) -> Result<(), String> {
-            Ok(())
+        fn subscribe_notifications(
+            &mut self,
+        ) -> TransportFuture<'_, Result<NotificationSupport, TransportError>> {
+            Box::pin(async move {
+                Ok(if self.input.is_some() {
+                    NotificationSupport::Subscribed
+                } else {
+                    NotificationSupport::Unavailable
+                })
+            })
         }
-        fn write(&mut self, b: &[u8]) -> Result<(), String> {
-            let written = self
-                .handle
-                .write_bulk(self.out, b, self.timeout)
-                .map_err(|e| e.to_string())?;
-            if written != b.len() {
-                return Err(format!(
-                    "short USB bulk write: accepted {written} of {} bytes",
-                    b.len()
-                ));
-            }
-            Ok(())
-        }
-        fn delay_monotonic(&mut self, ms: u64) {
-            thread::sleep(Duration::from_millis(ms))
-        }
-        fn wait_response(&mut self, timeout: u64) -> Result<WaitOutcome, String> {
-            let Some(endpoint) = self.input else {
-                return Ok(WaitOutcome::Unavailable);
-            };
-            let deadline = std::time::Instant::now() + Duration::from_millis(timeout);
-            let mut b = vec![0; 64];
-            loop {
-                let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now())
-                else {
-                    return Ok(WaitOutcome::Timeout);
-                };
-                match self.handle.read_bulk(endpoint, &mut b, remaining) {
-                    // QL printers can return zero-length USB packets while a
-                    // status reply is being prepared; keep polling.
-                    Ok(0) => thread::sleep(Duration::from_millis(50)),
-                    Ok(n) => {
-                        b.truncate(n);
-                        return Ok(WaitOutcome::Response(b));
-                    }
-                    Err(rusb::Error::Timeout) => return Ok(WaitOutcome::Timeout),
-                    Err(e) => return Err(e.to_string()),
+        fn write<'a>(
+            &'a mut self,
+            b: &'a [u8],
+            _: WriteKind,
+        ) -> TransportFuture<'a, Result<(), TransportError>> {
+            Box::pin(async move {
+                let written = self
+                    .handle
+                    .write_bulk(self.out, b, self.timeout)
+                    .map_err(transport_error)?;
+                if written != b.len() {
+                    return Err(transport_error(format!(
+                        "short USB bulk write: accepted {written} of {} bytes",
+                        b.len()
+                    )));
                 }
-            }
+                Ok(())
+            })
+        }
+        fn delay(&mut self, duration: Duration) -> TransportFuture<'_, ()> {
+            Box::pin(async move { thread::sleep(duration) })
+        }
+        fn wait_response(
+            &mut self,
+            timeout: Duration,
+        ) -> TransportFuture<'_, Result<WaitOutcome, TransportError>> {
+            Box::pin(async move {
+                let Some(endpoint) = self.input else {
+                    return Ok(WaitOutcome::Unavailable);
+                };
+                let deadline = std::time::Instant::now() + timeout;
+                let mut b = vec![0; 64];
+                loop {
+                    let Some(remaining) =
+                        deadline.checked_duration_since(std::time::Instant::now())
+                    else {
+                        return Ok(WaitOutcome::Timeout);
+                    };
+                    match self.handle.read_bulk(endpoint, &mut b, remaining) {
+                        // QL printers can return zero-length USB packets while a
+                        // status reply is being prepared; keep polling.
+                        Ok(0) => thread::sleep(Duration::from_millis(50)),
+                        Ok(n) => {
+                            b.truncate(n);
+                            return Ok(WaitOutcome::Response(b));
+                        }
+                        Err(rusb::Error::Timeout) => return Ok(WaitOutcome::Timeout),
+                        Err(e) => return Err(transport_error(e)),
+                    }
+                }
+            })
+        }
+        fn disconnect(&mut self) -> TransportFuture<'_, Result<(), TransportError>> {
+            Box::pin(async { Ok(()) })
         }
     }
     pub fn discover(include_all: bool) -> io::Result<Vec<NativeDevice>> {
@@ -599,6 +739,8 @@ pub mod usb {
                     device.address()
                 ),
                 name,
+                usb_printer_class: is_printer,
+                probed_model: None,
                 vendor_id: Some(descriptor.vendor_id()),
                 product_id: Some(descriptor.product_id()),
                 serial_number,
@@ -608,6 +750,81 @@ pub mod usb {
             });
         }
         Ok(out)
+    }
+
+    /// Ask a USB printer-class endpoint for its Phomemo serial number. This is
+    /// vendor-specific and therefore only called for explicit `--probe`
+    /// discovery after standard passive identity techniques have failed.
+    pub fn probe_phomemo_serial(device: &NativeDevice) -> io::Result<Option<String>> {
+        if device.transport != "usb" || !device.usb_printer_class {
+            return Ok(None);
+        }
+        let mut endpoint = device.address.rsplit(':');
+        let address = endpoint.next().and_then(|value| value.parse::<u8>().ok());
+        let bus = endpoint.next().and_then(|value| value.parse::<u8>().ok());
+        let (Some(vendor_id), Some(product_id), Some(bus), Some(address)) =
+            (device.vendor_id, device.product_id, bus, address)
+        else {
+            return Ok(None);
+        };
+        let identity = mb_printer_native::transports::usb::UsbIdentity {
+            vendor_id,
+            product_id,
+            bus,
+            address,
+        };
+        let candidates =
+            mb_printer_native::transports::usb::discover_rusb_bulk().map_err(io::Error::other)?;
+        let Some(candidate) =
+            mb_printer_native::transports::usb::select_bulk_candidate(&candidates, identity)
+                .filter(|candidate| {
+                    candidate.interface_class == 7 && candidate.in_endpoint.is_some()
+                })
+        else {
+            return Ok(None);
+        };
+        let mut target = mb_printer_native::transports::usb::open_rusb_with_limits(
+            candidate,
+            usize::from(candidate.max_packet_size),
+            64 * 1024,
+            4 * 1024,
+            1_000,
+        )
+        .map_err(io::Error::other)?;
+        super::block_on(phomemo_serial_dialogue(&mut target))
+            .map_err(io::Error::other)?
+            .map_err(io::Error::other)
+    }
+
+    /// Vendor-specific Phomemo serial-number exchange over an open bulk endpoint.
+    async fn phomemo_serial_dialogue<T: Transport + ?Sized>(
+        target: &mut T,
+    ) -> Result<Option<String>, TransportError> {
+        target.subscribe_notifications().await?;
+
+        // Ignore stale notifications and query echoes left by another client.
+        for _ in 0..4 {
+            match target.wait_response(Duration::from_millis(20)).await? {
+                WaitOutcome::Response(_) => {}
+                WaitOutcome::Timeout | WaitOutcome::Unavailable => break,
+            }
+        }
+        target
+            .write(&[0x1f, 0x11, 0x09], WriteKind::Command)
+            .await?;
+        let deadline = std::time::Instant::now() + Duration::from_millis(800);
+        loop {
+            let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+                return Ok(None);
+            };
+            match target.wait_response(remaining).await? {
+                WaitOutcome::Response(frame) if frame.starts_with(&[0x1a, 0x08]) => {
+                    return Ok(mb_printer_core::protocol::phomemo_parse_status(&[frame]).serial);
+                }
+                WaitOutcome::Response(_) => {}
+                WaitOutcome::Timeout | WaitOutcome::Unavailable => return Ok(None),
+            }
+        }
     }
 
     #[cfg(target_os = "linux")]
@@ -818,36 +1035,54 @@ impl Transport for TcpTransport {
     fn payload_limit(&self) -> usize {
         self.payload_limit
     }
-    fn subscribe_notifications(&mut self) -> Result<(), String> {
-        Ok(())
+    fn subscribe_notifications(
+        &mut self,
+    ) -> TransportFuture<'_, Result<NotificationSupport, TransportError>> {
+        Box::pin(async { Ok(NotificationSupport::Unavailable) })
     }
-    fn write(&mut self, b: &[u8]) -> Result<(), String> {
-        self.stream.write_all(b).map_err(|e| e.to_string())
+    fn write<'a>(
+        &'a mut self,
+        b: &'a [u8],
+        _: WriteKind,
+    ) -> TransportFuture<'a, Result<(), TransportError>> {
+        Box::pin(async move { self.stream.write_all(b).map_err(transport_error) })
     }
-    fn delay_monotonic(&mut self, ms: u64) {
-        thread::sleep(Duration::from_millis(ms))
+    fn delay(&mut self, duration: Duration) -> TransportFuture<'_, ()> {
+        Box::pin(async move { thread::sleep(duration) })
     }
-    fn wait_response(&mut self, timeout: u64) -> Result<WaitOutcome, String> {
-        self.stream
-            .set_read_timeout(Some(Duration::from_millis(timeout)))
-            .map_err(|e| e.to_string())?;
-        let mut b = vec![0; 4096];
-        match self.stream.read(&mut b) {
-            Ok(0) => Ok(WaitOutcome::Unavailable),
-            Ok(n) => {
-                b.truncate(n);
-                Ok(WaitOutcome::Response(b))
+    fn wait_response(
+        &mut self,
+        timeout: Duration,
+    ) -> TransportFuture<'_, Result<WaitOutcome, TransportError>> {
+        Box::pin(async move {
+            self.stream
+                .set_read_timeout(Some(timeout))
+                .map_err(transport_error)?;
+            let mut b = vec![0; 4096];
+            match self.stream.read(&mut b) {
+                Ok(0) => Ok(WaitOutcome::Unavailable),
+                Ok(n) => {
+                    b.truncate(n);
+                    Ok(WaitOutcome::Response(b))
+                }
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    Ok(WaitOutcome::Timeout)
+                }
+                Err(e) => Err(transport_error(e)),
             }
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                Ok(WaitOutcome::Timeout)
-            }
-            Err(e) => Err(e.to_string()),
-        }
+        })
+    }
+    fn disconnect(&mut self) -> TransportFuture<'_, Result<(), TransportError>> {
+        Box::pin(async move {
+            self.stream
+                .shutdown(std::net::Shutdown::Both)
+                .map_err(transport_error)
+        })
     }
 }
 
@@ -913,8 +1148,8 @@ mod tests {
         capabilities,
         protocol::{self, Options, Raster},
     };
-    #[test]
-    fn capture_preserves_physical_chunking_and_bytes() {
+    #[tokio::test]
+    async fn capture_preserves_physical_chunking_and_bytes() {
         let p = capabilities::by_id("m110").unwrap();
         let plan = protocol::plan(
             &p,
@@ -927,7 +1162,7 @@ mod tests {
         )
         .unwrap();
         let mut t = CaptureTransport::new(8);
-        let progress = mb_printer_native::execute(&plan, &mut t).unwrap();
+        let progress = mb_printer_native::execute(&plan, &mut t).await.unwrap();
         assert_eq!(
             progress.bytes_written,
             t.events

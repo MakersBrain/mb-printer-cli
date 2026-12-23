@@ -51,6 +51,8 @@ fn release_gate_accepts_only_consistent_finalized_version() {
         "0.1.0",
     );
     assert!(!gate(directory.path(), "v0.1.0"));
+    // Between releases, CI checks the manifest only and accepts pending entries.
+    assert!(gate(directory.path(), "--manifest-only"));
 
     fixture(
         directory.path(),

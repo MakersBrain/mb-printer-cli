@@ -14,6 +14,7 @@ pub mod laposte;
 #[cfg(feature = "network")]
 pub mod network;
 pub mod output;
+pub mod phomemo_identity;
 pub mod printer_ops;
 pub mod printers;
 pub mod raster;

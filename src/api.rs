@@ -279,6 +279,7 @@ fn save_connections(
                 settings: previous_printer
                     .map(|printer| printer.settings.clone())
                     .unwrap_or_default(),
+                snmp: previous_printer.and_then(|printer| printer.snmp.clone()),
                 description: previous_printer.and_then(|printer| printer.description.clone()),
                 status: Some(connection.status.clone()),
                 media: connection.media.clone(),
@@ -579,7 +580,7 @@ async fn capabilities(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     authorize(&state, &headers).await?;
     Ok(Json(
-        serde_json::json!({"service":"mb-printer","version":VERSION,"api":"v1","features":["documents","preview-png","jobs","job-idempotency","job-fit","continuous-options","native-document-batch","self-service-grants","dual-stack-loopback","assets","laposte","file-transport","tcp-transport","serial-transport","ipp-transport","ipps-transport"],"max_document_bytes":state.config.max_document_bytes,"printer_definition_count":capabilities::bundled().len()}),
+        serde_json::json!({"service":"mb-printer","version":VERSION,"api":"v1","features":["documents","preview-png","jobs","job-idempotency","job-fit","continuous-options","native-document-batch","self-service-grants","dual-stack-loopback","assets","laposte","file-transport","tcp-transport","serial-transport","ipp-transport","ipps-transport","document-v5"],"max_document_bytes":state.config.max_document_bytes,"printer_definition_count":capabilities::bundled().len()}),
     ))
 }
 async fn printers(State(state): State<ApiState>, headers: HeaderMap) -> Result<Response, ApiError> {
@@ -944,18 +945,28 @@ async fn probe_transport_async(transport: serde_json::Value) -> Result<ProbeResu
         .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "connection probe crashed"))?
 }
 
+async fn brother_status_response<T: mb_printer_native::Transport>(
+    transport: &mut T,
+) -> Result<mb_printer_native::WaitOutcome, ApiError> {
+    transport
+        .subscribe_notifications()
+        .await
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status subscription failed"))?;
+    transport
+        .write(b"\x1biS", mb_printer_native::WriteKind::Command)
+        .await
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status request failed"))?;
+    transport
+        .wait_response(Duration::from_secs(3))
+        .await
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status read failed"))
+}
+
 fn brother_transport_status<T: mb_printer_native::Transport>(
     transport: &mut T,
 ) -> Result<ProbeResult, ApiError> {
-    transport
-        .subscribe_notifications()
-        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status subscription failed"))?;
-    transport
-        .write(b"\x1biS")
-        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status request failed"))?;
-    let bytes = match transport
-        .wait_response(3_000)
-        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status read failed"))?
+    let bytes = match crate::transport::block_on(brother_status_response(transport))
+        .map_err(|_| ApiError(StatusCode::BAD_GATEWAY, "status read failed"))??
     {
         mb_printer_native::WaitOutcome::Response(bytes) => bytes,
         mb_printer_native::WaitOutcome::Timeout => {
@@ -2213,7 +2224,7 @@ mod tests {
             Config {
                 allowed_origins: vec![
                     "https://editor.example".into(),
-                    "https://labels.dev1.makersbrain.net".into(),
+                    "https://studio.dev1.makersbrain.net".into(),
                 ],
                 enable_brother_wifi_configuration: true,
                 printers_path: Some(dir.join("printers.json")),
@@ -2505,6 +2516,57 @@ mod tests {
             app.oneshot(request).await.unwrap().status(),
             StatusCode::UNAUTHORIZED
         );
+    }
+
+    #[tokio::test]
+    async fn advertises_and_accepts_document_v5() {
+        use http_body_util::BodyExt;
+        let state = test_state();
+        let token = test_token(&state).await;
+        let app = router(state);
+        let request = |method: http::Method, path: &str, body: Body| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("host", "localhost:9847")
+                .header("origin", "https://editor.example")
+                .header("authorization", format!("Bearer {token}"))
+                .header("content-type", "application/json")
+                .body(body)
+                .unwrap()
+        };
+        let response = app
+            .clone()
+            .oneshot(request(
+                http::Method::GET,
+                "/v1/capabilities",
+                Body::empty(),
+            ))
+            .await
+            .unwrap();
+        let capabilities: serde_json::Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert!(
+            capabilities["features"]
+                .as_array()
+                .unwrap()
+                .contains(&serde_json::json!("document-v5"))
+        );
+        let document = r##"{"version":5,"name":"colour","media":{"width":20000,"height":10000,"unit":"micrometre","dpi":203,"orientation":"landscape","printableBounds":{"x":0,"y":0,"width":20000,"height":10000},"shape":"rectangle","background":"#F5F0E6"},"coordinateSystem":{"unit":"micrometre","origin":"top-left","rounding":"half-away-from-zero"},"elements":[{"type":"rectangle","id":"box","transform":{"x":1000,"y":1000,"width":18000,"height":8000},"zOrder":0,"strokeWidth":0,"fill":true,"fillColor":"#336699","opacityPermille":800}],"resources":[],"fields":[],"extensions":{}}"##;
+        let response = app
+            .oneshot(request(
+                http::Method::POST,
+                "/v1/documents/validate",
+                Body::from(document),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let result: serde_json::Value =
+            serde_json::from_slice(&response.into_body().collect().await.unwrap().to_bytes())
+                .unwrap();
+        assert_eq!(result["valid"], true, "{result}");
     }
 
     #[tokio::test]
@@ -2897,7 +2959,7 @@ mod tests {
     async fn hosted_editor_origin_is_exact_and_grants_do_not_cross_origins() {
         let state = test_state();
         let app = router(state.clone());
-        let origin = "https://labels.dev1.makersbrain.net";
+        let origin = "https://studio.dev1.makersbrain.net";
         let allowed = Request::options("/v1/status")
             .header("host", "127.0.0.1:9847")
             .header("origin", origin)
@@ -2915,8 +2977,8 @@ mod tests {
 
         for rejected_origin in [
             "https://labels.dev2.makersbrain.net",
-            "https://labels.dev1.makersbrain.net.evil.example",
-            "https://prefix-labels.dev1.makersbrain.net",
+            "https://studio.dev1.makersbrain.net.evil.example",
+            "https://prefix-studio.dev1.makersbrain.net",
         ] {
             let rejected = Request::options("/v1/status")
                 .header("host", "127.0.0.1:9847")
@@ -2977,7 +3039,7 @@ mod tests {
         );
 
         let wrong_host = Request::get("/v1/capabilities")
-            .header("host", "labels.dev1.makersbrain.net")
+            .header("host", "studio.dev1.makersbrain.net")
             .header("origin", origin)
             .header("authorization", format!("Bearer {token}"))
             .body(Body::empty())
@@ -3012,6 +3074,8 @@ mod tests {
                 transport: "serial".into(),
                 address: "/dev/mock-m110".into(),
                 name: Some("Brother m110 fixture".into()),
+                usb_printer_class: false,
+                probed_model: None,
                 vendor_id: None,
                 product_id: None,
                 serial_number: None,
@@ -3488,8 +3552,8 @@ mod tests {
             .unwrap();
         assert_eq!(configured.status(), StatusCode::OK);
     }
-    #[test]
-    fn cancellation_at_first_write_uses_conservative_ambiguous_outcome() {
+    #[tokio::test]
+    async fn cancellation_at_first_write_uses_conservative_ambiguous_outcome() {
         use mb_printer_core::protocol::{Action, Boundary, Plan};
         let cancel = Arc::new(AtomicBool::new(true));
         let mut target = Cancellable {
@@ -3510,7 +3574,9 @@ mod tests {
                 },
             ],
         };
-        let error = mb_printer_native::execute(&plan, &mut target).unwrap_err();
+        let error = mb_printer_native::execute(&plan, &mut target)
+            .await
+            .unwrap_err();
         let progress = error_progress(&error).unwrap();
         assert!(progress.potentially_accepted_write);
         assert_eq!(progress.bytes_written, 0);
@@ -3522,15 +3588,47 @@ mod tests {
             fn payload_limit(&self) -> usize {
                 128
             }
-            fn subscribe_notifications(&mut self) -> Result<(), String> {
-                Ok(())
+            fn subscribe_notifications(
+                &mut self,
+            ) -> mb_printer_native::TransportFuture<
+                '_,
+                Result<mb_printer_native::NotificationSupport, mb_printer_native::TransportError>,
+            > {
+                Box::pin(async { Ok(mb_printer_native::NotificationSupport::Unavailable) })
             }
-            fn write(&mut self, _: &[u8]) -> Result<(), String> {
-                Err("disconnect".into())
+            fn write<'a>(
+                &'a mut self,
+                _: &'a [u8],
+                _: mb_printer_native::WriteKind,
+            ) -> mb_printer_native::TransportFuture<'a, Result<(), mb_printer_native::TransportError>>
+            {
+                Box::pin(async {
+                    Err(mb_printer_native::TransportError::new(
+                        mb_printer_native::TransportErrorKind::Disconnected,
+                        "disconnect",
+                    ))
+                })
             }
-            fn delay_monotonic(&mut self, _: u64) {}
-            fn wait_response(&mut self, _: u64) -> Result<mb_printer_native::WaitOutcome, String> {
-                Ok(mb_printer_native::WaitOutcome::Unavailable)
+            fn delay(
+                &mut self,
+                _: std::time::Duration,
+            ) -> mb_printer_native::TransportFuture<'_, ()> {
+                Box::pin(async {})
+            }
+            fn wait_response(
+                &mut self,
+                _: std::time::Duration,
+            ) -> mb_printer_native::TransportFuture<
+                '_,
+                Result<mb_printer_native::WaitOutcome, mb_printer_native::TransportError>,
+            > {
+                Box::pin(async { Ok(mb_printer_native::WaitOutcome::Unavailable) })
+            }
+            fn disconnect(
+                &mut self,
+            ) -> mb_printer_native::TransportFuture<'_, Result<(), mb_printer_native::TransportError>>
+            {
+                Box::pin(async { Ok(()) })
             }
         }
         use mb_printer_core::protocol::{Action, Plan};

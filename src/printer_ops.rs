@@ -71,6 +71,7 @@ mod usb {
         self, UsbBulkCandidate, UsbIdentity, select_bulk_candidate,
     };
     use mb_printer_native::{Progress, Transport as _};
+    use std::time::Duration;
 
     const BROTHER_VENDOR_ID: u16 = 0x04f9;
 
@@ -194,18 +195,24 @@ mod usb {
             5_000,
         )
         .map_err(PrinterOpsError::Device)?;
-        // A previous process may have left a complete status frame queued.
-        for _ in 0..8 {
-            match transport
-                .wait_response(50)
-                .map_err(PrinterOpsError::Device)?
-            {
-                mb_printer_native::WaitOutcome::Response(_) => {}
-                mb_printer_native::WaitOutcome::Timeout
-                | mb_printer_native::WaitOutcome::Unavailable => break,
+        crate::transport::block_on(async {
+            // A previous process may have left a complete status frame queued.
+            for _ in 0..8 {
+                match transport
+                    .wait_response(Duration::from_millis(50))
+                    .await
+                    .map_err(|error| PrinterOpsError::Device(error.to_string()))?
+                {
+                    mb_printer_native::WaitOutcome::Response(_) => {}
+                    mb_printer_native::WaitOutcome::Timeout
+                    | mb_printer_native::WaitOutcome::Unavailable => break,
+                }
             }
-        }
-        mb_printer_native::execute(plan, &mut transport).map_err(Into::into)
+            mb_printer_native::execute(plan, &mut transport)
+                .await
+                .map_err(Into::into)
+        })
+        .map_err(PrinterOpsError::Device)?
     }
 
     pub fn status(selector: Option<&str>) -> Result<status::BrotherStatus, PrinterOpsError> {

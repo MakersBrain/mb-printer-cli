@@ -103,6 +103,8 @@ pub fn candidate(printer: DiscoveredIppPrinter) -> NativeDevice {
         transport: "ipp".into(),
         address: endpoint_uri(&printer),
         name: Some(name),
+        usb_printer_class: false,
+        probed_model: None,
         vendor_id: None,
         product_id: None,
         serial_number: None,
@@ -123,35 +125,39 @@ pub fn status(options: DiscoveryOptions) -> Result<Vec<NetworkStatus>, String> {
     discover(options).map(|devices| {
         devices
             .into_iter()
-            .map(|device| {
-                let result = device::IppEndpoint::new(device.address.clone(), None)
-                    .and_then(|endpoint| device::ipp_query_endpoint(&endpoint, timeout));
-                match result {
-                    Ok(attributes) => NetworkStatus {
-                        printer_state: attributes.get("printer-state").and_then(|values| {
-                            values.iter().find_map(|value| match value {
-                                device::IppValue::Integer(value) => Some(*value),
-                                device::IppValue::Text(_) => None,
-                            })
-                        }),
-                        reasons: text_values(&attributes, "printer-state-reasons"),
-                        media_ready: text_values(&attributes, "media-ready"),
-                        device,
-                        reachable: true,
-                        error: None,
-                    },
-                    Err(error) => NetworkStatus {
-                        device,
-                        reachable: false,
-                        printer_state: None,
-                        reasons: Vec::new(),
-                        media_ready: Vec::new(),
-                        error: Some(error.to_string()),
-                    },
-                }
-            })
+            .map(|device| probe(device, timeout))
             .collect()
     })
+}
+
+/// Probe an already-discovered IPP endpoint. Keeping this separate from
+/// DNS-SD ensures a slow status request cannot discard a valid discovery.
+pub fn probe(device: NativeDevice, timeout: Duration) -> NetworkStatus {
+    let result = device::IppEndpoint::new(device.address.clone(), None)
+        .and_then(|endpoint| device::ipp_query_endpoint(&endpoint, timeout));
+    match result {
+        Ok(attributes) => NetworkStatus {
+            printer_state: attributes.get("printer-state").and_then(|values| {
+                values.iter().find_map(|value| match value {
+                    device::IppValue::Integer(value) => Some(*value),
+                    device::IppValue::Text(_) => None,
+                })
+            }),
+            reasons: text_values(&attributes, "printer-state-reasons"),
+            media_ready: text_values(&attributes, "media-ready"),
+            device,
+            reachable: true,
+            error: None,
+        },
+        Err(error) => NetworkStatus {
+            device,
+            reachable: false,
+            printer_state: None,
+            reasons: Vec::new(),
+            media_ready: Vec::new(),
+            error: Some(error.to_string()),
+        },
+    }
 }
 
 fn text_values(

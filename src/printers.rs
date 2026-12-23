@@ -42,6 +42,8 @@ pub struct Printer {
     #[serde(default)]
     pub settings: PrinterDefaults,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snmp: Option<SnmpConfig>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
@@ -66,6 +68,7 @@ impl Printer {
                 })
                 .collect(),
             settings: PrinterDefaults::default(),
+            snmp: None,
             description: None,
             status: None,
             media: None,
@@ -81,6 +84,70 @@ impl Printer {
             _ => Err(StoreError::MultiplePreferredEndpoints(self.name.clone())),
         }
     }
+
+    /// JSON representation safe for command output. The persisted SNMP
+    /// password is replaced before the value reaches an output formatter.
+    pub fn redacted_value(&self) -> serde_json::Value {
+        let snmp = self.snmp.as_ref().map(|config| {
+            serde_json::json!({
+                "endpoint": config.endpoint,
+                "manufacturer": config.manufacturer,
+                "firmware": config.firmware,
+                "qualificationId": config.qualification_id,
+                "endpointGeneration": config.endpoint_generation,
+                "password": "[REDACTED]",
+            })
+        });
+        serde_json::json!({
+            "id": self.id,
+            "name": self.name,
+            "model": self.model,
+            "endpoints": self.endpoints,
+            "settings": self.settings,
+            "snmp": snmp,
+            "description": self.description,
+            "status": self.status,
+            "media": self.media,
+        })
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct SnmpPassword(String);
+
+impl SnmpPassword {
+    pub fn new(value: String) -> Result<Self, StoreError> {
+        if value.is_empty() || value.len() > 255 {
+            return Err(StoreError::InvalidPrinter(
+                "SNMP password must contain 1 to 255 bytes".into(),
+            ));
+        }
+        Ok(Self(value))
+    }
+
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for SnmpPassword {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SnmpPassword([REDACTED])")
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SnmpConfig {
+    pub endpoint: String,
+    pub password: SnmpPassword,
+    pub manufacturer: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firmware: Option<String>,
+    pub qualification_id: String,
+    #[serde(default)]
+    pub endpoint_generation: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -320,6 +387,7 @@ impl PrinterStore {
                             transport: connection.transport,
                         }],
                         settings: PrinterDefaults::default(),
+                        snmp: None,
                         description: None,
                         status: connection.status,
                         media: connection.media,
@@ -385,6 +453,20 @@ impl PrinterStore {
                 return Err(StoreError::DuplicatePrinter(printer.name.clone()));
             }
             printer.preferred_endpoint()?;
+            if let Some(snmp) = &printer.snmp {
+                snmp.endpoint.parse::<std::net::SocketAddr>().map_err(|_| {
+                    StoreError::InvalidPrinter(format!(
+                        "printer {} has an invalid SNMP endpoint; expected IP:PORT",
+                        printer.name
+                    ))
+                })?;
+                if snmp.manufacturer.trim().is_empty() || snmp.qualification_id.trim().is_empty() {
+                    return Err(StoreError::InvalidPrinter(format!(
+                        "printer {} has incomplete SNMP qualification",
+                        printer.name
+                    )));
+                }
+            }
         }
         if let Some(selector) = &self.default_printer {
             self.find(selector)
@@ -563,6 +645,34 @@ mod tests {
                 0o600
             );
         }
+    }
+
+    #[test]
+    fn snmp_password_persists_but_is_redacted_from_command_output() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("printers.json");
+        let mut store = PrinterStore::default();
+        let mut configured = printer("desk");
+        configured.snmp = Some(SnmpConfig {
+            endpoint: "192.0.2.10:161".into(),
+            password: SnmpPassword::new("private-community".into()).unwrap(),
+            manufacturer: "Brother".into(),
+            firmware: Some("1.72".into()),
+            qualification_id: "brother-mfp-v1".into(),
+            endpoint_generation: 0,
+        });
+        store.add(configured).unwrap();
+        store.save(&path).unwrap();
+        let persisted = fs::read_to_string(&path).unwrap();
+        assert!(persisted.contains("private-community"));
+        let loaded = PrinterStore::load(&path).unwrap();
+        let output = loaded.printers[0].redacted_value().to_string();
+        assert!(!output.contains("private-community"));
+        assert!(output.contains("[REDACTED]"));
+        assert_eq!(
+            format!("{:?}", loaded.printers[0].snmp.as_ref().unwrap().password),
+            "SnmpPassword([REDACTED])"
+        );
     }
 
     #[test]
