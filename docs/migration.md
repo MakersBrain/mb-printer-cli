@@ -2,8 +2,9 @@
 # Migration and troubleshooting
 
 The binary is `mb-printer`; Python imports and `mbprint` are intentionally not
-retained. The CLI reads legacy v3 JSON through the SDK importer and writes only
-strict portable v4; use `document validate` or `document inspect` to check the
+retained. The CLI reads v4 and v5 label documents and writes only strict
+portable v4; it no longer reads version 3 label documents, which `document
+validate` rejects. Use `document validate` or `document inspect` to check the
 normalized input. Existing `connections.json` data is migrated into the typed,
 versioned `printers.json` store on first use.
 

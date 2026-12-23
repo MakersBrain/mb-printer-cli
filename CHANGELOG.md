@@ -10,6 +10,9 @@ versioned path and a migration note.
 - Add owner-only, redacted persistent SNMP configuration and saved-printer
   firmware inspection.
 - Add allowlisted, no-retry SNMP property writes with read-back verification.
+- Version 3 label documents are no longer read: the document commands and
+  `print` reject them with "Version 3 label documents are no longer
+  supported." v4 and v5 documents are read as before.
 
 ## 0.1.0
 
