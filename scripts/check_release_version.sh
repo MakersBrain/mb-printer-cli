@@ -27,7 +27,9 @@ test "$(grep -Fxc "## $version" "$changelog")" -eq 1 || {
   echo "CHANGELOG.md must contain exactly one '## $version' heading" >&2
   exit 1
 }
-if awk '/^## Unreleased$/{inside=1;next} /^## /{inside=0} inside && /^- /{found=1} END{exit !found}' "$changelog"; then
+# Unreleased entries are expected between releases; a tagged release must
+# have moved them under its version heading.
+if [ -n "$tag" ] && awk '/^## Unreleased$/{inside=1;next} /^## /{inside=0} inside && /^- /{found=1} END{exit !found}' "$changelog"; then
   echo "CHANGELOG.md Unreleased still contains release entries" >&2
   exit 1
 fi
