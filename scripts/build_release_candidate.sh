@@ -14,7 +14,6 @@ if git -C "$release_root" status --porcelain | grep -q .; then
   echo "release candidate requires a clean tracked and untracked worktree" >&2
   exit 1
 fi
-"$release_root/scripts/check_release_version.sh" "v$version"
 sdk_root=$release_root/../mb-printer-sdk
 sdk_ref=$("$release_root/scripts/check_sdk_pin.sh" printer "$sdk_root")
 studio_sdk_root=$release_root/../mb-studio-sdk
@@ -28,6 +27,9 @@ mkdir -p "$work/mb-printer-cli" "$work/mb-printer-sdk" "$work/mb-studio-sdk" "$w
 git -C "$release_root" archive HEAD | tar -xf - -C "$work/mb-printer-cli"
 git -C "$sdk_root" archive "$sdk_ref" | tar -xf - -C "$work/mb-printer-sdk"
 git -C "$studio_sdk_root" archive "$studio_sdk_ref" | tar -xf - -C "$work/mb-studio-sdk"
+# The gate reads the printer SDK's VERSION beside the CLI, so it checks the
+# archived layout: the committed CLI and the printer SDK at its pin.
+RELEASE_ROOT="$work/mb-printer-cli" "$release_root/scripts/check_release_version.sh" "v$version"
 
 cargo build --manifest-path "$work/mb-printer-cli/Cargo.toml" --release --locked --features "$features"
 cp "$work/mb-printer-cli/target/release/mb-printer" "$output/$artifact"
