@@ -17,17 +17,27 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - id: sdk
+      - id: pins
         shell: bash
-        run: echo "ref=$(tr -d '[:space:]' < .github/sdk-ref)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "printer=$(tr -d '[:space:]' < .github/printer-sdk-ref)" >> "$GITHUB_OUTPUT"
+          echo "studio=$(tr -d '[:space:]' < .github/studio-sdk-ref)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: makersbrain/mb-printer-sdk
-          path: _sdk
-          ref: '${{ steps.sdk.outputs.ref }}'
+          path: _printer_sdk
+          ref: '${{ steps.pins.outputs.printer }}'
+          fetch-depth: 0
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: makersbrain/mb-studio-sdk
+          path: _studio_sdk
+          ref: '${{ steps.pins.outputs.studio }}'
           fetch-depth: 0
       - shell: bash
-        run: test "$(git -C _sdk rev-parse HEAD)" = "${{ steps.sdk.outputs.ref }}" && scripts/check_sdk_pin.sh _sdk && cp -R _sdk ../mb-printer-sdk
+        run: test "$(git -C _printer_sdk rev-parse HEAD)" = "${{ steps.pins.outputs.printer }}" && scripts/check_sdk_pin.sh printer _printer_sdk && cp -R _printer_sdk ../mb-printer-sdk
+      - shell: bash
+        run: test "$(git -C _studio_sdk rev-parse HEAD)" = "${{ steps.pins.outputs.studio }}" && scripts/check_sdk_pin.sh studio _studio_sdk && cp -R _studio_sdk ../mb-studio-sdk
       - shell: bash
         run: |
           rustup toolchain install 1.98.0 --profile minimal

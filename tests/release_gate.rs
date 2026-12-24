@@ -63,49 +63,202 @@ fn release_gate_accepts_only_consistent_finalized_version() {
     assert!(!gate(directory.path(), "v0.1.0"));
 }
 
-#[test]
-fn sdk_pin_is_a_reachable_main_commit_used_by_every_build_path() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let sdk = root.join("../mb-printer-sdk");
-    let pin = fs::read_to_string(root.join(".github/sdk-ref")).unwrap();
-    let pin = pin.trim();
-    assert_eq!(pin.len(), 40);
-    assert!(
-        pin.bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    );
+/// The SDKs the CLI pins, by the name used in `.github/<name>-sdk-ref`,
+/// `scripts/check_sdk_pin.sh <name>` and the repository `mb-<name>-sdk`.
+const SDKS: [&str; 2] = ["printer", "studio"];
+const WORKFLOWS: [&str; 2] = [".github/workflows/ci.yml", ".github/workflows/release.yml"];
 
-    let checked = Command::new("sh")
+fn check_pin(root: &Path, release_root: Option<&Path>, name: &str) -> std::process::Output {
+    let mut command = Command::new("sh");
+    command
         .arg(root.join("scripts/check_sdk_pin.sh"))
-        .arg(&sdk)
-        .output()
-        .unwrap();
-    assert!(
-        checked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&checked.stderr)
-    );
-    assert_eq!(String::from_utf8(checked.stdout).unwrap().trim(), pin);
-
-    let malformed = tempfile::tempdir().unwrap();
-    fs::create_dir(malformed.path().join(".github")).unwrap();
-    fs::write(malformed.path().join(".github/sdk-ref"), "not-a-commit\n").unwrap();
-    let rejected = Command::new("sh")
-        .arg(root.join("scripts/check_sdk_pin.sh"))
-        .arg(&sdk)
-        .env("RELEASE_ROOT", malformed.path())
-        .output()
-        .unwrap();
-    assert!(!rejected.status.success());
-
-    for workflow in [".github/workflows/ci.yml", ".github/workflows/release.yml"] {
-        let contents = fs::read_to_string(root.join(workflow)).unwrap();
-        serde_yaml::from_str::<serde_yaml::Value>(&contents).unwrap();
-        assert!(contents.contains(".github/sdk-ref"));
-        assert!(contents.contains("ref: '${{ steps.sdk.outputs.ref }}'"));
-        assert!(contents.contains("scripts/check_sdk_pin.sh"));
+        .arg(name)
+        .arg(root.join(format!("../mb-{name}-sdk")));
+    if let Some(release_root) = release_root {
+        command.env("RELEASE_ROOT", release_root);
     }
+    command.output().unwrap()
+}
+
+fn run_text(step: &serde_yaml::Value) -> &str {
+    step["run"].as_str().unwrap_or_default()
+}
+
+/// Whether some job of `workflow` reads `.github/<name>-sdk-ref`, checks out
+/// `mb-<name>-sdk` at that pin with its full history, checks that the
+/// checkout is the pin and that the pin is on the SDK's `main`, and links or
+/// copies the checkout to `../mb-<name>-sdk`.
+fn workflow_checks_out_pin(workflow: &serde_yaml::Value, name: &str) -> bool {
+    let Some(jobs) = workflow["jobs"].as_mapping() else {
+        return false;
+    };
+    let read = format!("{name}=$(tr -d '[:space:]' < .github/{name}-sdk-ref)");
+    let pin = format!("${{{{ steps.pins.outputs.{name} }}}}");
+    let repository = format!("makersbrain/mb-{name}-sdk");
+    let sibling = format!("../mb-{name}-sdk");
+    jobs.values().any(|job| {
+        let Some(steps) = job["steps"].as_sequence() else {
+            return false;
+        };
+        let reads_pin = steps
+            .iter()
+            .any(|step| step["id"].as_str() == Some("pins") && run_text(step).contains(&read));
+        let checkout = steps.iter().find(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("actions/checkout@"))
+                && step["with"]["repository"]
+                    .as_str()
+                    .is_some_and(|repo| repo.eq_ignore_ascii_case(&repository))
+                && step["with"]["ref"].as_str() == Some(pin.as_str())
+                && step["with"]["fetch-depth"].as_u64() == Some(0)
+        });
+        let Some(path) = checkout.and_then(|step| step["with"]["path"].as_str()) else {
+            return false;
+        };
+        let verified = steps.iter().any(|step| {
+            let run = run_text(step);
+            run.contains(&format!("git -C {path} rev-parse HEAD"))
+                && run.contains(&pin)
+                && run.contains(&format!("scripts/check_sdk_pin.sh {name} {path}"))
+        });
+        let placed = steps.iter().any(|step| {
+            let run = run_text(step);
+            (run.contains("ln -s") || run.contains("cp -R"))
+                && run.contains(path)
+                && run.contains(&sibling)
+        });
+        reads_pin && verified && placed
+    })
+}
+
+#[test]
+fn sdk_pins_are_reachable_main_commits() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for name in SDKS {
+        let pin = fs::read_to_string(root.join(format!(".github/{name}-sdk-ref"))).unwrap();
+        let pin = pin.trim();
+        assert_eq!(pin.len(), 40, "{name} pin");
+        assert!(
+            pin.bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()),
+            "{name} pin"
+        );
+
+        let checked = check_pin(root, None, name);
+        assert!(
+            checked.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&checked.stderr)
+        );
+        assert_eq!(String::from_utf8(checked.stdout).unwrap().trim(), pin);
+    }
+}
+
+#[test]
+fn sdk_pin_check_rejects_a_malformed_or_missing_pin() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for name in SDKS {
+        // Malformed forms of this SDK's own pin, so they fail on their format
+        // and not because the commit is missing from the checkout.
+        let pin = fs::read_to_string(root.join(format!(".github/{name}-sdk-ref"))).unwrap();
+        let pin = pin.trim();
+        let release = tempfile::tempdir().unwrap();
+        fs::create_dir(release.path().join(".github")).unwrap();
+        let file = release.path().join(format!(".github/{name}-sdk-ref"));
+        let format_error =
+            format!(".github/{name}-sdk-ref must contain exactly one full lowercase commit SHA");
+        for malformed in [
+            "not-a-commit".to_owned(),
+            pin.to_uppercase(),
+            pin[..7].to_owned(),
+            format!("{pin}0"),
+        ] {
+            fs::write(&file, format!("{malformed}\n")).unwrap();
+            let rejected = check_pin(root, Some(release.path()), name);
+            assert!(
+                !rejected.status.success(),
+                "{name} pin {malformed:?} was accepted"
+            );
+            let stderr = String::from_utf8_lossy(&rejected.stderr);
+            assert!(
+                stderr.contains(&format_error),
+                "{name} pin {malformed:?}: {stderr}"
+            );
+        }
+
+        fs::remove_file(&file).unwrap();
+        let missing = check_pin(root, Some(release.path()), name);
+        assert!(!missing.status.success());
+        let stderr = String::from_utf8_lossy(&missing.stderr);
+        assert!(
+            stderr.contains(&format!(".github/{name}-sdk-ref is missing")),
+            "{name}: {stderr}"
+        );
+
+        // A directory that is not a checkout gets the clone instructions.
+        let not_checkout = tempfile::tempdir().unwrap();
+        let unchecked = Command::new("sh")
+            .arg(root.join("scripts/check_sdk_pin.sh"))
+            .arg(name)
+            .arg(not_checkout.path())
+            .output()
+            .unwrap();
+        assert!(!unchecked.status.success());
+        let stderr = String::from_utf8_lossy(&unchecked.stderr);
+        assert!(
+            stderr.contains(&format!(
+                "clone https://github.com/MakersBrain/mb-{name}-sdk beside the CLI as ../mb-{name}-sdk"
+            )),
+            "{name}: {stderr}"
+        );
+    }
+
+    // An SDK name is required, so the old `check_sdk_pin.sh <checkout>` fails.
+    let unknown = Command::new("sh")
+        .arg(root.join("scripts/check_sdk_pin.sh"))
+        .arg("../mb-printer-sdk")
+        .output()
+        .unwrap();
+    assert_eq!(unknown.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&unknown.stderr).starts_with("usage: check_sdk_pin.sh"));
+}
+
+#[test]
+fn every_build_path_checks_out_both_sdks_at_their_pins() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for workflow in WORKFLOWS {
+        let contents = fs::read_to_string(root.join(workflow)).unwrap();
+        let workflow_yaml = serde_yaml::from_str::<serde_yaml::Value>(&contents).unwrap();
+        for name in SDKS {
+            assert!(
+                workflow_checks_out_pin(&workflow_yaml, name),
+                "{workflow} does not check out mb-{name}-sdk at .github/{name}-sdk-ref"
+            );
+        }
+        for name in SDKS {
+            // Without that SDK's checkout step, the same workflow fails the check.
+            let mut without = workflow_yaml.clone();
+            let repository = format!("makersbrain/mb-{name}-sdk");
+            for job in without["jobs"].as_mapping_mut().unwrap().values_mut() {
+                if let Some(steps) = job["steps"].as_sequence_mut() {
+                    steps.retain(|step| {
+                        !step["with"]["repository"]
+                            .as_str()
+                            .is_some_and(|repo| repo.eq_ignore_ascii_case(&repository))
+                    });
+                }
+            }
+            assert!(!workflow_checks_out_pin(&without, name));
+            for other in SDKS.into_iter().filter(|other| *other != name) {
+                assert!(workflow_checks_out_pin(&without, other));
+            }
+        }
+    }
+
     let candidate = fs::read_to_string(root.join("scripts/build_release_candidate.sh")).unwrap();
-    assert!(candidate.contains("scripts/check_sdk_pin.sh"));
+    assert!(candidate.contains("scripts/check_sdk_pin.sh\" printer \"$sdk_root\""));
     assert!(candidate.contains("git -C \"$sdk_root\" archive \"$sdk_ref\""));
+    assert!(candidate.contains("scripts/check_sdk_pin.sh\" studio \"$studio_sdk_root\""));
+    assert!(candidate.contains("git -C \"$studio_sdk_root\" archive \"$studio_sdk_ref\""));
 }

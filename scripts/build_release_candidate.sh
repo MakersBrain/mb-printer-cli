@@ -16,15 +16,18 @@ if git -C "$release_root" status --porcelain | grep -q .; then
 fi
 "$release_root/scripts/check_release_version.sh" "v$version"
 sdk_root=$release_root/../mb-printer-sdk
-sdk_ref=$($release_root/scripts/check_sdk_pin.sh "$sdk_root")
+sdk_ref=$("$release_root/scripts/check_sdk_pin.sh" printer "$sdk_root")
+studio_sdk_root=$release_root/../mb-studio-sdk
+studio_sdk_ref=$("$release_root/scripts/check_sdk_pin.sh" studio "$studio_sdk_root")
 mkdir -p "$output"
 output=$(CDPATH= cd -- "$output" && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/mb-printer-release.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-mkdir -p "$work/mb-printer-cli" "$work/mb-printer-sdk" "$work/install"
+mkdir -p "$work/mb-printer-cli" "$work/mb-printer-sdk" "$work/mb-studio-sdk" "$work/install"
 git -C "$release_root" archive HEAD | tar -xf - -C "$work/mb-printer-cli"
 git -C "$sdk_root" archive "$sdk_ref" | tar -xf - -C "$work/mb-printer-sdk"
+git -C "$studio_sdk_root" archive "$studio_sdk_ref" | tar -xf - -C "$work/mb-studio-sdk"
 
 cargo build --manifest-path "$work/mb-printer-cli/Cargo.toml" --release --locked --features "$features"
 cp "$work/mb-printer-cli/target/release/mb-printer" "$output/$artifact"
