@@ -3,7 +3,8 @@
 
 The `mb-printer-cli` source is an original clean-room implementation licensed
 AGPL-3.0-or-later. It links to the sibling `mb-printer-sdk`, also
-AGPL-3.0-or-later.
+AGPL-3.0-or-later, and pins the sibling `mb-studio-sdk`, also
+AGPL-3.0-or-later, which its document commands will build from.
 
 Protocol behavior and timing are compatibility facts derived from the frozen
 Python implementation and reviewed against `transcriptionstream/phomymo`

@@ -10,8 +10,10 @@ entries under `Unreleased`, or mismatched SDK dependency requirements.
 Before creating a tag, finalize the changelog and run:
 
 ```sh
-scripts/pin_sdk.sh <merged-sdk-commit>
-scripts/check_sdk_pin.sh ../mb-printer-sdk
+scripts/pin_sdk.sh printer <merged-printer-sdk-commit>
+scripts/pin_sdk.sh studio <merged-studio-sdk-commit>
+scripts/check_sdk_pin.sh printer ../mb-printer-sdk
+scripts/check_sdk_pin.sh studio ../mb-studio-sdk
 scripts/check_release_version.sh v0.1.0
 cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
@@ -29,12 +31,16 @@ runtime hardware acceptance still requires BlueZ and adapter permission. A
 Linux build using only the portable `bluetooth` feature instead needs
 `pkg-config` and D-Bus development headers.
 
-The committed `.github/sdk-ref` is the single SDK source revision used by CI,
-tagged releases, and local release candidates. The pin must be a full commit on
-`mb-printer-sdk`'s `origin/main`; update it only after the required SDK change is
-merged. The sheet-export migration must not land until this pin is advanced to the
-merged SDK commit that provides `mb_printer_core::sheet`; a local uncommitted SDK
-worktree is never a valid substitute for that pin.
+The CLI pins each SDK to one commit, used by CI, tagged releases, and local
+release candidates: `.github/printer-sdk-ref` for `mb-printer-sdk` and
+`.github/studio-sdk-ref` for `mb-studio-sdk`. Each pin must be a full commit on
+its SDK's `origin/main`; update it only after the required SDK change is merged.
+`scripts/pin_sdk.sh` with no arguments pins both SDKs to their `main`. CI and the
+release workflow check out both SDKs at their pins beside the CLI and run
+`scripts/check_sdk_pin.sh` on each. Cargo builds against `mb-printer-sdk` only;
+`mb-studio-sdk` is checked out for the document commands, which move to
+`mb-studio-render` next. A local uncommitted SDK worktree is never a valid
+substitute for a pin.
 
 The candidate script uses locked dependencies and the portable full local
 profile (`brother-admin,bluetooth` by default), installs pinned `cargo-cyclonedx` 0.5.7
@@ -46,7 +52,7 @@ in an isolated temporary tool root when needed, and emits:
 - `LICENSE`, `NOTICE.md`, `THIRD_PARTY_LICENSES.md`, and aggregate
   `SHA256SUMS`.
 
-It reconstructs the CLI from its committed `HEAD` and the SDK from the pinned
+It reconstructs the CLI from its committed `HEAD` and each SDK from its pinned
 commit, installs the CLI into a new temporary Cargo root, and executes the
 installed binary's `--version`. Any dirty CLI worktree, invalid SDK pin, build,
 checksum, SBOM, archive, installation, or version failure stops the candidate

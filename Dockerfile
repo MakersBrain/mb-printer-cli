@@ -25,6 +25,7 @@ ARG SCCACHE_ENDPOINT
 ARG SCCACHE_REGION=auto
 ARG SCCACHE_PREFIX=rust-v1
 COPY mb-printer-sdk ./mb-printer-sdk
+COPY mb-studio-sdk ./mb-studio-sdk
 COPY mb-printer-cli ./mb-printer-cli
 RUN --mount=type=secret,id=aws_access_key_id,env=AWS_ACCESS_KEY_ID \
     --mount=type=secret,id=aws_secret_access_key,env=AWS_SECRET_ACCESS_KEY \
