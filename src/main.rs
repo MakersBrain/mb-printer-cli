@@ -2868,6 +2868,113 @@ async fn query_brother_status<T: mb_printer_native::Transport>(
     }
 }
 
+/// The plan bytes `print` sends for the v5 corpus, recorded through
+/// `plan_document` before the document code moved to mb-studio-render (story
+/// E2-21), so the move is proved to print the same commands and dots.
+#[cfg(test)]
+mod plan_records {
+    use super::{load_print_input, plan_document};
+    use clap::Parser as _;
+    use mb_printer_cli::cli::{Cli, Command};
+    use sha2::{Digest as _, Sha256};
+    use std::path::{Path, PathBuf};
+
+    /// Three protocols: the M03's m-series, the PM-241's TSPL and the
+    /// QL-1100's Brother raster.
+    const MODELS: [&str; 3] = ["m03", "pm241", "ql-1100"];
+    /// The command's defaults, then `--fit`, which scales a render wider
+    /// than the head, as most of the corpus is on the M03.
+    const FLAGS: [&[&str]; 2] = [&[], &["--fit"]];
+    const RECORDS: &str = "tests/fixtures/plan-records.json";
+
+    /// The 18 documents the editor sends when it prints, in the Studio SDK
+    /// checkout beside this repository, as CI links it.
+    fn corpus() -> Vec<PathBuf> {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../mb-studio-sdk/tools/convert-v5/fixtures/v5");
+        let mut files = std::fs::read_dir(&directory)
+            .unwrap_or_else(|error| panic!("read {}: {error}", directory.display()))
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.ends_with(".thermal-input.json"))
+            })
+            .collect::<Vec<_>>();
+        files.sort();
+        assert_eq!(files.len(), 18, "the v5 corpus has 18 thermal inputs");
+        files
+    }
+
+    /// Plans `path` for `model` as `mb-printer print PATH --model MODEL`
+    /// does with `flags` and the command's own defaults, and keeps the plan
+    /// JSON's length and SHA-256 or the error text.
+    fn record(path: &Path, model: &str, flags: &[&str]) -> serde_json::Value {
+        let arguments = [
+            "mb-printer",
+            "print",
+            path.to_str().unwrap(),
+            "--model",
+            model,
+        ];
+        let cli = Cli::try_parse_from(arguments.iter().chain(flags)).unwrap();
+        let Command::Print(args) = cli.command else {
+            unreachable!("parsed a print command")
+        };
+        let file = path.file_name().unwrap().to_str().unwrap();
+        match load_print_input(&args.input, &args.options)
+            .and_then(|document| plan_document(&document, &args.options))
+        {
+            Ok(plan) => {
+                let bytes = serde_json::to_vec(&plan).unwrap();
+                serde_json::json!({
+                    "file": file,
+                    "model": model,
+                    "flags": flags,
+                    "planBytes": bytes.len(),
+                    "planSha256": format!("{:x}", Sha256::digest(&bytes)),
+                })
+            }
+            Err(error) => serde_json::json!({
+                "file": file,
+                "model": model,
+                "flags": flags,
+                "error": error.to_string(),
+            }),
+        }
+    }
+
+    /// `UPDATE_PLAN_RECORDS=1` rewrites the records.
+    #[test]
+    fn corpus_plans_match_the_records() {
+        let actual = corpus()
+            .iter()
+            .flat_map(|path| {
+                MODELS.iter().flat_map(move |model| {
+                    FLAGS.iter().map(move |flags| record(path, model, flags))
+                })
+            })
+            .collect::<Vec<_>>();
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(RECORDS);
+        if std::env::var_os("UPDATE_PLAN_RECORDS").is_some() {
+            let mut text = serde_json::to_string_pretty(&actual).unwrap();
+            text.push('\n');
+            std::fs::write(&path, text).unwrap();
+            return;
+        }
+        let expected: Vec<serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(expected.len(), actual.len(), "record count");
+        for (expected, actual) in expected.iter().zip(&actual) {
+            assert_eq!(
+                expected, actual,
+                "plan record of {} on {} with {} changed",
+                expected["file"], expected["model"], expected["flags"]
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod observability_tests {
     use clap::Parser as _;
