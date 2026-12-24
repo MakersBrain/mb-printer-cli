@@ -2870,11 +2870,12 @@ async fn query_brother_status<T: mb_printer_native::Transport>(
 }
 
 /// The plan bytes `print` sends for the v5 corpus, recorded through
-/// `plan_document` before the document code moved to mb-studio-render (story
-/// E2-21), so the move is proved to print the same commands and dots.
+/// `expand_batch` and `plan_document` before the document code moved to
+/// mb-studio-render (story E2-21), so the move is proved to print the same
+/// commands and dots.
 #[cfg(test)]
 mod plan_records {
-    use super::{load_print_input, plan_document};
+    use super::{expand_batch, load_print_input, plan_document};
     use clap::Parser as _;
     use mb_printer_cli::cli::{Cli, Command};
     use sha2::{Digest as _, Sha256};
@@ -2907,42 +2908,96 @@ mod plan_records {
         files
     }
 
+    /// One `--data KEY=VALUE`, with a fixed value, `KEY-42`, for each field
+    /// the document declares and each key its templates name, so a
+    /// templated document expands as `print` needs it to. product-label
+    /// names `price_short`, which it does not declare.
+    fn data(path: &Path) -> Vec<String> {
+        let text = std::fs::read_to_string(path).unwrap();
+        let document: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut keys = document["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|field| field["key"].as_str().unwrap().to_owned())
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut rest = text.as_str();
+        while let Some(start) = rest.find("{{") {
+            let Some(end) = rest[start..].find("}}") else {
+                break;
+            };
+            keys.insert(rest[start + 2..start + end].trim().to_owned());
+            rest = &rest[start + end + 2..];
+        }
+        keys.into_iter()
+            .flat_map(|key| ["--data".to_owned(), format!("{key}={key}-42")])
+            .collect()
+    }
+
     /// Plans `path` for `model` as `mb-printer print PATH --model MODEL`
-    /// does with `flags` and the command's own defaults, and keeps the plan
-    /// JSON's length and SHA-256 or the error text.
-    fn record(path: &Path, model: &str, flags: &[&str]) -> serde_json::Value {
+    /// does with the document's `--data`, `flags` and the command's own
+    /// defaults: `expand_batch`, then `plan_document` for each expanded
+    /// document with its copies. Keeps each plan JSON's length and SHA-256,
+    /// or the error text where the command stops.
+    fn records(path: &Path, model: &str, flags: &[&str]) -> Vec<serde_json::Value> {
+        let data = data(path);
         let arguments = [
             "mb-printer",
             "print",
             path.to_str().unwrap(),
             "--model",
             model,
-        ];
-        let cli = Cli::try_parse_from(arguments.iter().chain(flags)).unwrap();
+        ]
+        .into_iter()
+        .chain(data.iter().map(String::as_str))
+        .chain(flags.iter().copied());
+        let cli = Cli::try_parse_from(arguments).unwrap();
         let Command::Print(args) = cli.command else {
             unreachable!("parsed a print command")
         };
         let file = path.file_name().unwrap().to_str().unwrap();
-        match load_print_input(&args.input, &args.options)
-            .and_then(|document| plan_document(&document, &args.options))
-        {
-            Ok(plan) => {
-                let bytes = serde_json::to_vec(&plan).unwrap();
-                serde_json::json!({
-                    "file": file,
-                    "model": model,
-                    "flags": flags,
-                    "planBytes": bytes.len(),
-                    "planSha256": format!("{:x}", Sha256::digest(&bytes)),
-                })
-            }
-            Err(error) => serde_json::json!({
+        let data = data.iter().skip(1).step_by(2).collect::<Vec<_>>();
+        let entry = |document: usize, outcome: serde_json::Value| {
+            let mut entry = serde_json::json!({
                 "file": file,
                 "model": model,
                 "flags": flags,
-                "error": error.to_string(),
-            }),
-        }
+                "data": data,
+                "document": document,
+            });
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(outcome.as_object().unwrap().clone());
+            entry
+        };
+        let error =
+            |error: Box<dyn std::error::Error>| serde_json::json!({ "error": error.to_string() });
+        let batch = match load_print_input(&args.input, &args.options)
+            .and_then(|document| expand_batch(&document, &args.options))
+        {
+            Ok(batch) => batch,
+            Err(failure) => return vec![entry(0, error(failure))],
+        };
+        batch
+            .into_iter()
+            .enumerate()
+            .map(|(index, (document, copies))| {
+                let mut options = args.options.clone();
+                options.copies = copies;
+                let outcome = match plan_document(&document, &options) {
+                    Ok(plan) => {
+                        let bytes = serde_json::to_vec(&plan).unwrap();
+                        serde_json::json!({
+                            "planBytes": bytes.len(),
+                            "planSha256": format!("{:x}", Sha256::digest(&bytes)),
+                        })
+                    }
+                    Err(failure) => error(failure),
+                };
+                entry(index + 1, outcome)
+            })
+            .collect()
     }
 
     /// `UPDATE_PLAN_RECORDS=1` rewrites the records.
@@ -2952,7 +3007,9 @@ mod plan_records {
             .iter()
             .flat_map(|path| {
                 MODELS.iter().flat_map(move |model| {
-                    FLAGS.iter().map(move |flags| record(path, model, flags))
+                    FLAGS
+                        .iter()
+                        .flat_map(move |flags| records(path, model, flags))
                 })
             })
             .collect::<Vec<_>>();
@@ -2969,8 +3026,8 @@ mod plan_records {
         for (expected, actual) in expected.iter().zip(&actual) {
             assert_eq!(
                 expected, actual,
-                "plan record of {} on {} with {} changed",
-                expected["file"], expected["model"], expected["flags"]
+                "plan record of {} document {} on {} with {} changed",
+                expected["file"], expected["document"], expected["model"], expected["flags"]
             );
         }
     }
