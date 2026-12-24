@@ -59,8 +59,11 @@ test "$(printf '%s' "$sdk_version" | awk -F. '{print NF}')" -eq 3 || {
   echo "printer SDK version must be MAJOR.MINOR.PATCH: $sdk_version" >&2
   exit 1
 }
+# The version is digits and dots (checked above): escape the dots, so that the
+# pattern matches them only.
+sdk_version_pattern=$(printf '%s' "$sdk_version" | sed 's/\./\\./g')
 for dependency in mb-printer-core mb-printer-native; do
-  grep -Eq "^$dependency = \\{ version = \"$sdk_version\", path = \"" "$manifest" || {
+  grep -Eq "^$dependency = \\{ version = \"$sdk_version_pattern\", path = \"" "$manifest" || {
     echo "$dependency path dependency must pin the printer SDK version $sdk_version" >&2
     exit 1
   }

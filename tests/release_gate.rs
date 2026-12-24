@@ -66,6 +66,21 @@ fn gate(root: &Path, tag: &str) -> bool {
         .success()
 }
 
+/// Runs the gate, expects it to refuse and returns what it wrote to stderr.
+fn refusal(root: &Path, tag: &str) -> String {
+    let output = Command::new("sh")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/scripts/check_release_version.sh"
+        ))
+        .arg(tag)
+        .env("RELEASE_ROOT", root)
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "the gate accepted {tag}");
+    String::from_utf8(output.stderr).unwrap()
+}
+
 #[test]
 fn release_gate_accepts_only_consistent_finalized_version() {
     let directory = tempfile::tempdir().unwrap();
@@ -118,8 +133,17 @@ fn release_gate_checks_printer_crates_against_the_printer_sdk_version() {
         ..consistent
     }
     .write(directory.path());
-    assert!(!gate(&root, "--manifest-only"));
-    assert!(!gate(&root, "v0.1.0"));
+    let pinned = "mb-printer-core path dependency must pin the printer SDK version 0.2.0";
+    assert!(refusal(&root, "--manifest-only").contains(pinned));
+    assert!(refusal(&root, "v0.1.0").contains(pinned));
+
+    // The dots of the version match dots only.
+    Release {
+        dependency: "0x2x0",
+        ..consistent
+    }
+    .write(directory.path());
+    assert!(refusal(&root, "--manifest-only").contains(pinned));
 
     // An SDK checkout of another version is refused.
     Release {
@@ -127,7 +151,10 @@ fn release_gate_checks_printer_crates_against_the_printer_sdk_version() {
         ..consistent
     }
     .write(directory.path());
-    assert!(!gate(&root, "--manifest-only"));
+    assert!(
+        refusal(&root, "--manifest-only")
+            .contains("mb-printer-core path dependency must pin the printer SDK version 0.3.0")
+    );
 
     // So are a missing and a malformed SDK VERSION.
     Release {
@@ -135,14 +162,19 @@ fn release_gate_checks_printer_crates_against_the_printer_sdk_version() {
         ..consistent
     }
     .write(directory.path());
-    assert!(!gate(&root, "--manifest-only"));
+    let missing = refusal(&root, "--manifest-only");
+    assert!(missing.contains("missing "), "{missing}");
+    assert!(missing.contains("mb-printer-sdk/VERSION"), "{missing}");
     Release {
         sdk: Some("0.2"),
         dependency: "0.2",
         ..consistent
     }
     .write(directory.path());
-    assert!(!gate(&root, "--manifest-only"));
+    assert!(
+        refusal(&root, "--manifest-only")
+            .contains("printer SDK version must be MAJOR.MINOR.PATCH: 0.2")
+    );
 }
 
 /// The SDKs the CLI pins, by the name used in `.github/<name>-sdk-ref`,
