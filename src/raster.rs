@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-//! Thin native wrappers around the authoritative SDK renderer and exporters.
-use mb_printer_core::{
+//! Thin native wrappers around the authoritative Studio SDK renderer and
+//! exporters.
+use mb_studio_render::v5::{
     Document, export,
     limits::ProcessingLimits,
-    protocol::Raster,
     raster::MonoRaster,
     render::{self, RenderOptions},
     sheet::{
@@ -23,11 +23,11 @@ pub fn render_with_dither(
     let mut document = document.clone();
     document.media.dpi = dpi;
     let dither = match dither.unwrap_or("threshold") {
-        "threshold" => mb_printer_core::raster::Dither::Threshold(128),
-        "floyd-steinberg" => mb_printer_core::raster::Dither::FloydSteinberg,
-        "atkinson" => mb_printer_core::raster::Dither::Atkinson,
-        "bayer2" => mb_printer_core::raster::Dither::Bayer2,
-        "bayer4" => mb_printer_core::raster::Dither::Bayer4,
+        "threshold" => mb_studio_render::v5::raster::Dither::Threshold(128),
+        "floyd-steinberg" => mb_studio_render::v5::raster::Dither::FloydSteinberg,
+        "atkinson" => mb_studio_render::v5::raster::Dither::Atkinson,
+        "bayer2" => mb_studio_render::v5::raster::Dither::Bayer2,
+        "bayer4" => mb_studio_render::v5::raster::Dither::Bayer4,
         value => {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -40,23 +40,6 @@ pub fn render_with_dither(
         RenderOptions {
             dither,
             max_pixels: 64 * 1024 * 1024,
-        },
-    )
-    .map_err(io::Error::other)
-}
-pub fn render_for_printer(
-    document: &Document,
-    printer: &mb_printer_core::capabilities::PrinterDefinition,
-    dpi: u16,
-) -> io::Result<Raster> {
-    let mut document = document.clone();
-    document.media.dpi = dpi;
-    render::render_for_printer(
-        &document,
-        printer,
-        RenderOptions {
-            max_pixels: 64 * 1024 * 1024,
-            ..RenderOptions::default()
         },
     )
     .map_err(io::Error::other)
@@ -281,7 +264,7 @@ pub fn sheet_pdf(
             height_um: label_height_um,
         })
         .collect::<Vec<_>>();
-    mb_printer_core::sheet::pdf_rasters(
+    mb_studio_render::v5::sheet::pdf_rasters(
         &items,
         &definition,
         SheetOptions { first_slot: 0, dpi },

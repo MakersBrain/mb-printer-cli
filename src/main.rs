@@ -23,10 +23,11 @@ use mb_printer_cli::{
     },
 };
 use mb_printer_core::{
-    Document, capabilities,
+    capabilities,
     protocol::{self, Options, Plan},
 };
 use mb_printer_native::WriteKind;
+use mb_studio_render::v5::Document;
 use serde_json::json;
 use std::{
     fs,
@@ -2060,9 +2061,9 @@ fn resolve_saved_printer(
 }
 
 fn select_laposte_slots(
-    mut stamps: Vec<mb_printer_core::laposte::Stamp>,
+    mut stamps: Vec<mb_studio_render::v5::laposte::Stamp>,
     values: &[String],
-) -> Result<Vec<mb_printer_core::laposte::Stamp>, Box<dyn std::error::Error>> {
+) -> Result<Vec<mb_studio_render::v5::laposte::Stamp>, Box<dyn std::error::Error>> {
     if values.is_empty() {
         return Ok(stamps);
     }
@@ -2289,7 +2290,7 @@ fn evaluate_json_templates(
 ) -> Result<(), Box<dyn std::error::Error>> {
     match value {
         serde_json::Value::String(text) if text.contains("{{") => {
-            *text = mb_printer_core::template::evaluate(text, fields)?
+            *text = mb_studio_render::v5::template::evaluate(text, fields)?
         }
         serde_json::Value::Array(values) => {
             for value in values {
@@ -2404,7 +2405,7 @@ fn plan_document(
             || (width.abs_diff(29_000) <= 1_500 && height.abs_diff(62_000) <= 1_500)
     };
     if brother_62x29 {
-        use mb_printer_core::raster::Fit;
+        use mb_studio_render::v5::raster::Fit;
         // Brother's DK-11209/62x29 table: a 696x271 printable rectangle,
         // positioned 12 + 44 dots from the right edge on wide QL heads.
         mono = raster::fit_to_box(&mono, 696, 271)?;
@@ -2468,11 +2469,11 @@ fn plan_document(
 }
 
 fn plan_stamp(
-    stamp: &mb_printer_core::laposte::Stamp,
+    stamp: &mb_studio_render::v5::laposte::Stamp,
     printer: &mb_printer_core::capabilities::PrinterDefinition,
     options: &mb_printer_cli::cli::PrintOptions,
 ) -> Result<Plan, Box<dyn std::error::Error>> {
-    use mb_printer_core::raster::Dither;
+    use mb_studio_render::v5::raster::Dither;
     let mono = stamp.raster.dither(Dither::Threshold(128))?;
     let fitted = transform_for_printer(mono, printer, options)?;
     let head = printer
@@ -2510,11 +2511,11 @@ fn plan_stamp(
 }
 
 fn transform_for_printer(
-    mut mono: mb_printer_core::raster::MonoRaster,
+    mut mono: mb_studio_render::v5::raster::MonoRaster,
     printer: &mb_printer_core::capabilities::PrinterDefinition,
     options: &mb_printer_cli::cli::PrintOptions,
-) -> Result<mb_printer_core::raster::MonoRaster, Box<dyn std::error::Error>> {
-    use mb_printer_core::raster::{Fit, Rotation};
+) -> Result<mb_studio_render::v5::raster::MonoRaster, Box<dyn std::error::Error>> {
+    use mb_studio_render::v5::raster::{Fit, Rotation};
     mono = match options.rotation.unwrap_or(0) {
         0 => mono,
         90 => mono.rotate(Rotation::Clockwise90),

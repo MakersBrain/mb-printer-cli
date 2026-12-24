@@ -460,14 +460,14 @@ fn empty_laposte_sheet_fails_before_transport_or_capture() {
     let directory = tempfile::tempdir().unwrap();
     let input = directory.path().join("empty-a4.pdf");
     let capture = directory.path().join("must-not-exist.json");
-    let raster = mb_printer_core::raster::MonoRaster {
+    let raster = mb_studio_render::v5::raster::MonoRaster {
         width: 248,
         height: 351,
         pixels: vec![0; 248 * 351],
     };
     fs::write(
         &input,
-        mb_printer_core::export::pdf_physical(&raster, 210_000, 297_000).unwrap(),
+        mb_studio_render::v5::export::pdf_physical(&raster, 210_000, 297_000).unwrap(),
     )
     .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_mb-printer"))
