@@ -37,9 +37,9 @@ release candidates: `.github/printer-sdk-ref` for `mb-printer-sdk` and
 its SDK's `origin/main`; update it only after the required SDK change is merged.
 `scripts/pin_sdk.sh` with no arguments pins both SDKs to their `main`. CI and the
 release workflow check out both SDKs at their pins beside the CLI and run
-`scripts/check_sdk_pin.sh` on each. Cargo builds against `mb-printer-sdk` only;
-`mb-studio-sdk` is checked out for the document commands, which move to
-`mb-studio-render` next. A local uncommitted SDK worktree is never a valid
+`scripts/check_sdk_pin.sh` on each. Cargo builds the printer crates from
+`mb-printer-sdk` and the document commands from `mb-studio-sdk`'s
+`mb-studio-render`. A local uncommitted SDK worktree is never a valid
 substitute for a pin.
 
 The candidate script uses locked dependencies and the portable full local
