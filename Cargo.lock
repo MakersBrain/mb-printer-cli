@@ -1958,7 +1958,7 @@ dependencies = [
 
 [[package]]
 name = "mb-printer-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "lzokay-native",
  "serde",
@@ -1970,7 +1970,7 @@ dependencies = [
 
 [[package]]
 name = "mb-printer-executor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures-util",
  "mb-printer-core",
@@ -1981,7 +1981,7 @@ dependencies = [
 
 [[package]]
 name = "mb-printer-native"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "async-snmp",
  "btleplug",

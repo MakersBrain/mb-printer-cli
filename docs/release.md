@@ -2,10 +2,14 @@
 # Release process
 
 `mb-printer-cli` uses one SemVer value across `Cargo.toml`, `Cargo.lock`, the
-SDK dependency requirements, the changelog heading and the Git tag. Release
-tags are exactly `vMAJOR.MINOR.PATCH`. The release workflow rejects a tag that
-does not match, a missing or duplicated changelog heading, pending bullet
-entries under `Unreleased`, or mismatched SDK dependency requirements.
+changelog heading and the Git tag. Release tags are exactly
+`vMAJOR.MINOR.PATCH`. The `mb-printer-core` and `mb-printer-native`
+dependency requirements follow the printer SDK instead: they name the version
+in `VERSION` of the mb-printer-sdk checkout at `.github/printer-sdk-ref`
+(0.2.0 now), whatever the CLI's own version is. The release workflow rejects a
+tag that does not match, a missing or duplicated changelog heading, pending
+bullet entries under `Unreleased`, or printer crate requirements that differ
+from the pinned printer SDK's `VERSION`.
 
 Before creating a tag, finalize the changelog and run:
 
@@ -63,6 +67,7 @@ platform-specific feature variant. Linux candidates that include RFCOMM use
 
 Inspect every file and verify `sha256sum -c SHA256SUMS` before signing a tag.
 Push the SDK and wait for its release and registry publication before pushing
-the CLI tag; the CLI package and workflows require version `0.1.0` of the SDK.
+the CLI tag; the CLI package requires the printer crates at the version in
+the pinned printer SDK's `VERSION` (0.2.0 at `.github/printer-sdk-ref`).
 Repository creation, registry credentials, branch protection, tag signing,
 pushes and GitHub release publication are deliberately outside the script.
