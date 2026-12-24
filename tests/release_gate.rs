@@ -1,22 +1,56 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 use std::{fs, path::Path, process::Command};
 
-fn fixture(root: &Path, version: &str, changelog: &str, locked: &str) {
-    fs::write(
-        root.join("Cargo.toml"),
-        format!(
-            "[package]\nname = \"mb-printer-cli\"\nversion = \"{version}\"\n\
-             [dependencies]\nmb-printer-core = {{ version = \"{version}\", path = \"../core\" }}\n\
-             mb-printer-native = {{ version = \"{version}\", path = \"../native\" }}\n"
-        ),
-    )
-    .unwrap();
-    fs::write(root.join("CHANGELOG.md"), changelog).unwrap();
-    fs::write(
-        root.join("Cargo.lock"),
-        format!("[[package]]\nname = \"mb-printer-cli\"\nversion = \"{locked}\"\n"),
-    )
-    .unwrap();
+/// A release layout in `layout`: the CLI manifest, changelog and lock file in
+/// `mb-printer-cli/`, and the printer SDK's `VERSION` beside it in
+/// `mb-printer-sdk/`, as CI and the release check them out. The printer
+/// crates' path dependencies pin `dependency` (the printer SDK version they
+/// should follow); `sdk` is written to the SDK's `VERSION`, or no `VERSION`
+/// at all for `None`.
+struct Release<'a> {
+    version: &'a str,
+    dependency: &'a str,
+    sdk: Option<&'a str>,
+    changelog: &'a str,
+    locked: &'a str,
+}
+
+const READY: &str = "# Changelog\n\n## Unreleased\n\nNo changes yet.\n\n## 0.1.0\n\n- Ready.\n";
+
+impl Release<'_> {
+    fn write(&self, layout: &Path) -> std::path::PathBuf {
+        let root = layout.join("mb-printer-cli");
+        let sdk = layout.join("mb-printer-sdk");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&sdk).unwrap();
+        let (version, dependency) = (self.version, self.dependency);
+        fs::write(
+            root.join("Cargo.toml"),
+            format!(
+                "[package]\nname = \"mb-printer-cli\"\nversion = \"{version}\"\n\
+                 [dependencies]\nmb-printer-core = {{ version = \"{dependency}\", path = \"../mb-printer-sdk/crates/mb-printer-core\" }}\n\
+                 mb-printer-native = {{ version = \"{dependency}\", path = \"../mb-printer-sdk/crates/mb-printer-native\" }}\n"
+            ),
+        )
+        .unwrap();
+        fs::write(root.join("CHANGELOG.md"), self.changelog).unwrap();
+        fs::write(
+            root.join("Cargo.lock"),
+            format!(
+                "[[package]]\nname = \"mb-printer-cli\"\nversion = \"{}\"\n",
+                self.locked
+            ),
+        )
+        .unwrap();
+        let version_file = sdk.join("VERSION");
+        match self.sdk {
+            Some(sdk_version) => fs::write(&version_file, format!("{sdk_version}\n")).unwrap(),
+            None => {
+                let _ = fs::remove_file(&version_file);
+            }
+        }
+        root
+    }
 }
 
 fn gate(root: &Path, tag: &str) -> bool {
@@ -35,32 +69,80 @@ fn gate(root: &Path, tag: &str) -> bool {
 #[test]
 fn release_gate_accepts_only_consistent_finalized_version() {
     let directory = tempfile::tempdir().unwrap();
-    fixture(
-        directory.path(),
-        "0.1.0",
-        "# Changelog\n\n## Unreleased\n\nNo changes yet.\n\n## 0.1.0\n\n- Ready.\n",
-        "0.1.0",
-    );
-    assert!(gate(directory.path(), "v0.1.0"));
-    assert!(!gate(directory.path(), "v0.1.1"));
+    let consistent = Release {
+        version: "0.1.0",
+        dependency: "0.2.0",
+        sdk: Some("0.2.0"),
+        changelog: READY,
+        locked: "0.1.0",
+    };
+    let root = consistent.write(directory.path());
+    assert!(gate(&root, "v0.1.0"));
+    assert!(!gate(&root, "v0.1.1"));
 
-    fixture(
-        directory.path(),
-        "0.1.0",
-        "# Changelog\n\n## Unreleased\n\n- Not finalized.\n\n## 0.1.0\n\n- Ready.\n",
-        "0.1.0",
-    );
-    assert!(!gate(directory.path(), "v0.1.0"));
+    Release {
+        changelog: "# Changelog\n\n## Unreleased\n\n- Not finalized.\n\n## 0.1.0\n\n- Ready.\n",
+        ..consistent
+    }
+    .write(directory.path());
+    assert!(!gate(&root, "v0.1.0"));
     // Between releases, CI checks the manifest only and accepts pending entries.
-    assert!(gate(directory.path(), "--manifest-only"));
+    assert!(gate(&root, "--manifest-only"));
 
-    fixture(
-        directory.path(),
-        "0.1.0",
-        "# Changelog\n\n## Unreleased\n\nNo changes yet.\n\n## 0.1.0\n\n- Ready.\n",
-        "0.0.9",
-    );
-    assert!(!gate(directory.path(), "v0.1.0"));
+    Release {
+        locked: "0.0.9",
+        ..consistent
+    }
+    .write(directory.path());
+    assert!(!gate(&root, "v0.1.0"));
+}
+
+/// The printer crates follow the printer SDK's `VERSION`, not the CLI's own
+/// version (story E2-23).
+#[test]
+fn release_gate_checks_printer_crates_against_the_printer_sdk_version() {
+    let directory = tempfile::tempdir().unwrap();
+    let consistent = Release {
+        version: "0.1.0",
+        dependency: "0.2.0",
+        sdk: Some("0.2.0"),
+        changelog: READY,
+        locked: "0.1.0",
+    };
+    let root = consistent.write(directory.path());
+    assert!(gate(&root, "--manifest-only"));
+
+    // Pinning the CLI's own version, as before E2-23, is refused.
+    Release {
+        dependency: "0.1.0",
+        ..consistent
+    }
+    .write(directory.path());
+    assert!(!gate(&root, "--manifest-only"));
+    assert!(!gate(&root, "v0.1.0"));
+
+    // An SDK checkout of another version is refused.
+    Release {
+        sdk: Some("0.3.0"),
+        ..consistent
+    }
+    .write(directory.path());
+    assert!(!gate(&root, "--manifest-only"));
+
+    // So are a missing and a malformed SDK VERSION.
+    Release {
+        sdk: None,
+        ..consistent
+    }
+    .write(directory.path());
+    assert!(!gate(&root, "--manifest-only"));
+    Release {
+        sdk: Some("0.2"),
+        dependency: "0.2",
+        ..consistent
+    }
+    .write(directory.path());
+    assert!(!gate(&root, "--manifest-only"));
 }
 
 /// The SDKs the CLI pins, by the name used in `.github/<name>-sdk-ref`,

@@ -41,13 +41,28 @@ test "$locked_version" = "$version" || {
   echo "Cargo.lock mb-printer-cli version $locked_version does not match $version" >&2
   exit 1
 }
-# The printer crates only: mb-studio-render is never published to crates.io
+# The printer crates follow the printer SDK's lockstep version, in VERSION of
+# the mb-printer-sdk checkout beside this repository, not the CLI's own
+# version. Only they: mb-studio-render is never published to crates.io
 # (mb-studio-sdk's docs/studio-sdk-names.md), so its path dependency names no
 # version.
+sdk_version_file=$release_root/../mb-printer-sdk/VERSION
+test -f "$sdk_version_file" || {
+  echo "missing $sdk_version_file: check out mb-printer-sdk beside this repository" >&2
+  exit 1
+}
+sdk_version=$(tr -d '[:space:]' <"$sdk_version_file")
+case "$sdk_version" in
+  ''|*[!0-9.]*|.*|*.|*..*) echo "invalid printer SDK version: $sdk_version" >&2; exit 1 ;;
+esac
+test "$(printf '%s' "$sdk_version" | awk -F. '{print NF}')" -eq 3 || {
+  echo "printer SDK version must be MAJOR.MINOR.PATCH: $sdk_version" >&2
+  exit 1
+}
 for dependency in mb-printer-core mb-printer-native; do
-  grep -Eq "^$dependency = \\{ version = \"$version\", path = \"" "$manifest" || {
-    echo "$dependency path dependency must pin version $version" >&2
+  grep -Eq "^$dependency = \\{ version = \"$sdk_version\", path = \"" "$manifest" || {
+    echo "$dependency path dependency must pin the printer SDK version $sdk_version" >&2
     exit 1
   }
 done
-echo "release gate: v$version is consistent"
+echo "release gate: v$version is consistent (printer SDK $sdk_version)"
