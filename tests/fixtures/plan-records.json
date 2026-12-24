@@ -1,0 +1,1207 @@
+[
+  {
+    "data": [
+      "description=description-42",
+      "reference=reference-42",
+      "unit_price=unit_price-42"
+    ],
+    "document": 1,
+    "file": "atelier-products.thermal-input.json",
+    "flags": [],
+    "model": "m03",
+    "planBytes": 19762,
+    "planSha256": "b8b56da069c1b6265bbf0773c5a825d065ba85fed9ff01d1a0b540b2ed0c3739"
+  },
+  {
+    "data": [
+      "description=description-42",
+      "reference=reference-42",
+      "unit_price=unit_price-42"
+    ],
+    "document": 1,
+    "file": "atelier-products.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 19762,
+    "planSha256": "b8b56da069c1b6265bbf0773c5a825d065ba85fed9ff01d1a0b540b2ed0c3739"
+  },
+  {
+    "data": [
+      "description=description-42",
+      "reference=reference-42",
+      "unit_price=unit_price-42"
+    ],
+    "document": 1,
+    "file": "atelier-products.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 66192,
+    "planSha256": "0e04375af7a0cc65b1050d55deefe4aa2cc0f192e27fe9994fda39ed0c089d88"
+  },
+  {
+    "data": [
+      "description=description-42",
+      "reference=reference-42",
+      "unit_price=unit_price-42"
+    ],
+    "document": 1,
+    "file": "atelier-products.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 66192,
+    "planSha256": "0e04375af7a0cc65b1050d55deefe4aa2cc0f192e27fe9994fda39ed0c089d88"
+  },
+  {
+    "data": [
+      "description=description-42",
+      "reference=reference-42",
+      "unit_price=unit_price-42"
+    ],
+    "document": 1,
+    "file": "atelier-products.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 16815,
+    "planSha256": "d0e77e5a402a12c596efe127203dc58bff84a327ec624f74b45b7e34f6712e9b"
+  },
+  {
+    "data": [
+      "description=description-42",
+      "reference=reference-42",
+      "unit_price=unit_price-42"
+    ],
+    "document": 1,
+    "file": "atelier-products.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 16815,
+    "planSha256": "d0e77e5a402a12c596efe127203dc58bff84a327ec624f74b45b7e34f6712e9b"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 527 exceeds printer head 432; pass --fit",
+    "file": "colours.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "colours.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 24571,
+    "planSha256": "12aff6db232219dd64ae42f358d0ea71f95a52208337a40ef11c0b4efd0974b0"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "colours.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 75045,
+    "planSha256": "fb49f7aab2092120da51bd912c2b5a2bb2c713b9bf303624b28e8abfcf1a8522"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "colours.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 75045,
+    "planSha256": "fb49f7aab2092120da51bd912c2b5a2bb2c713b9bf303624b28e8abfcf1a8522"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "colours.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 23381,
+    "planSha256": "3ddb076e5933c81a06c9714c9d7ce769c24949f0c672f27532b6f318e78f86ae"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "colours.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 23381,
+    "planSha256": "3ddb076e5933c81a06c9714c9d7ce769c24949f0c672f27532b6f318e78f86ae"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 575 exceeds printer head 432; pass --fit",
+    "file": "common.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "common.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 35150,
+    "planSha256": "78c86ca885c795ee730f61721e97a72a9a395aa862e23f6fdcb52f8bc0d25c5b"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "common.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 162902,
+    "planSha256": "68509123a41f418f69ae81b43009ebfc3a9326577024b2920c81abe7d66ebb10"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "common.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 162902,
+    "planSha256": "68509123a41f418f69ae81b43009ebfc3a9326577024b2920c81abe7d66ebb10"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "common.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 31414,
+    "planSha256": "72aebbc86d7845ddbde639908c9c049f2200e9a8900b373dc907a90446051d23"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "common.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 31414,
+    "planSha256": "72aebbc86d7845ddbde639908c9c049f2200e9a8900b373dc907a90446051d23"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 719 exceeds printer head 432; pass --fit",
+    "file": "elements.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "elements.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 33428,
+    "planSha256": "4ffe58625ce3488cf70fc0f90c9cae715782c72ec7f142bd3b9b19323682754f"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "elements.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 151054,
+    "planSha256": "ab887f45b129390a30c0e10e480cd835c1c80ff21801b748495b39095048becf"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "elements.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 151054,
+    "planSha256": "ab887f45b129390a30c0e10e480cd835c1c80ff21801b748495b39095048becf"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "elements.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 117254,
+    "planSha256": "27926bf390ebc379317aada61c653ab2fdb598f95a71f424ae2ab24ff68cf231"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "elements.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 117254,
+    "planSha256": "27926bf390ebc379317aada61c653ab2fdb598f95a71f424ae2ab24ff68cf231"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "example-label.thermal-input.json",
+    "flags": [],
+    "model": "m03",
+    "planBytes": 19579,
+    "planSha256": "38b374e641f98167561cc0e273929df7258e60eef9fd8c3e137963381651a6c5"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "example-label.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 19579,
+    "planSha256": "38b374e641f98167561cc0e273929df7258e60eef9fd8c3e137963381651a6c5"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "example-label.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 66320,
+    "planSha256": "ec55ad2d98000953b20550456c13acbfa4519ae26487ddce8204924b28c24215"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "example-label.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 66320,
+    "planSha256": "ec55ad2d98000953b20550456c13acbfa4519ae26487ddce8204924b28c24215"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "example-label.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 16010,
+    "planSha256": "8342fd3a748d0c9578d4e823cfc6c3198275bbdc715c71f82b0b3a5828a9f205"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "example-label.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 16010,
+    "planSha256": "8342fd3a748d0c9578d4e823cfc6c3198275bbdc715c71f82b0b3a5828a9f205"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 480 exceeds printer head 432; pass --fit",
+    "file": "groups.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "groups.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 34595,
+    "planSha256": "2c10be89cee2a2a4770f40f6300a711cab4af9899619c36496bd3de03c9796e9"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "groups.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 129262,
+    "planSha256": "1a925c360ac92e59759f15b47175c16cc3bec6fabe79079bbff72e4cbfd7b3b0"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "groups.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 129262,
+    "planSha256": "1a925c360ac92e59759f15b47175c16cc3bec6fabe79079bbff72e4cbfd7b3b0"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "groups.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 18090,
+    "planSha256": "2b94daf8a7f0956a362410e0c3e41f312cb0aca7985b4c22b61fc437b3c0bb7a"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "groups.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 18090,
+    "planSha256": "2b94daf8a7f0956a362410e0c3e41f312cb0aca7985b4c22b61fc437b3c0bb7a"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "canvas is too large",
+    "file": "image-crop-small.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "canvas is too large",
+    "file": "image-crop-small.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "canvas is too large",
+    "file": "image-crop-small.thermal-input.json",
+    "flags": [],
+    "model": "pm241"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "canvas is too large",
+    "file": "image-crop-small.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "canvas is too large",
+    "file": "image-crop-small.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "canvas is too large",
+    "file": "image-crop-small.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 575 exceeds printer head 432; pass --fit",
+    "file": "images.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "images.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 26908,
+    "planSha256": "5e6a337ed2ece25e5a84d3efb72dceecd6994515d4f0bd344982bb18ff01da59"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "images.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 88197,
+    "planSha256": "b52b7dc574718938f2f5a226afdf7aebbc61d7afd96f04be30593629f5c67e5d"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "images.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 88197,
+    "planSha256": "b52b7dc574718938f2f5a226afdf7aebbc61d7afd96f04be30593629f5c67e5d"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "images.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 24795,
+    "planSha256": "dff65c885d985019dfba7333bb55296660b64290565e3a4cbb3622cfab4eea74"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "images.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 24795,
+    "planSha256": "dff65c885d985019dfba7333bb55296660b64290565e3a4cbb3622cfab4eea74"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fit.thermal-input.json",
+    "flags": [],
+    "model": "m03",
+    "planBytes": 21777,
+    "planSha256": "f9cea8f176db472953018356f08cadfbc627145d880db0cafe57802f707e242d"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fit.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 21777,
+    "planSha256": "f9cea8f176db472953018356f08cadfbc627145d880db0cafe57802f707e242d"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fit.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 76115,
+    "planSha256": "ca3228a2368739e2b2a1fc34a0512031a88137b90688500c417a36310f489a60"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fit.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 76115,
+    "planSha256": "ca3228a2368739e2b2a1fc34a0512031a88137b90688500c417a36310f489a60"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "value is outside protocol range: brother minimum rows",
+    "file": "media-continuous-fit.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "value is outside protocol range: brother minimum rows",
+    "file": "media-continuous-fit.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fixed.thermal-input.json",
+    "flags": [],
+    "model": "m03",
+    "planBytes": 38118,
+    "planSha256": "c246032cce61915ceaae297b637b3e870293029932379418a0422f0653a02ab5"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fixed.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 38118,
+    "planSha256": "c246032cce61915ceaae297b637b3e870293029932379418a0422f0653a02ab5"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fixed.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 129899,
+    "planSha256": "a5b65e4cb5bd73f0e3b73dabd2d85af05670fcc37631499acc9bdc11b0c82ff9"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fixed.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 129899,
+    "planSha256": "a5b65e4cb5bd73f0e3b73dabd2d85af05670fcc37631499acc9bdc11b0c82ff9"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fixed.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 18240,
+    "planSha256": "7dd7da978695f867192f0509fd85dfd87ed415de069a4244810816b0396824a4"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-continuous-fixed.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 18240,
+    "planSha256": "7dd7da978695f867192f0509fd85dfd87ed415de069a4244810816b0396824a4"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 480 exceeds printer head 432; pass --fit",
+    "file": "media-rectangle.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-rectangle.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 36805,
+    "planSha256": "bd20727808e48c7e06dc86dd946f352ca58c70db100f53e0ff9a429c33e270b9"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-rectangle.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 126527,
+    "planSha256": "f2191455c0e02d60a4c73cae67545b89f5d6920737cb6f9dd0f5d438d4193d17"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-rectangle.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 126527,
+    "planSha256": "f2191455c0e02d60a4c73cae67545b89f5d6920737cb6f9dd0f5d438d4193d17"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-rectangle.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 18979,
+    "planSha256": "36fd82ad422ab2cc4e9e7c672bc4ddc2e320863e7f7aad97fb9575c84c86b42a"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-rectangle.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 18979,
+    "planSha256": "36fd82ad422ab2cc4e9e7c672bc4ddc2e320863e7f7aad97fb9575c84c86b42a"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-round.thermal-input.json",
+    "flags": [],
+    "model": "m03",
+    "planBytes": 36422,
+    "planSha256": "72c049ad328f67f904549aa4bcf27f952cd7a0437fb36cff9b3f8a3958d20b82"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-round.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 36422,
+    "planSha256": "72c049ad328f67f904549aa4bcf27f952cd7a0437fb36cff9b3f8a3958d20b82"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-round.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 131626,
+    "planSha256": "362a8689008c631d62480a62d24521ab31bb66e97aa128971fbc0254af1e2886"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-round.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 131626,
+    "planSha256": "362a8689008c631d62480a62d24521ab31bb66e97aa128971fbc0254af1e2886"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-round.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 15666,
+    "planSha256": "2a9eeb7e4e9f0a35f9162c2d0d10717f3d7beeb3af4e5cae7ade9e024e69321e"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "media-round.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 15666,
+    "planSha256": "2a9eeb7e4e9f0a35f9162c2d0d10717f3d7beeb3af4e5cae7ade9e024e69321e"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price=price-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "product-label.thermal-input.json",
+    "flags": [],
+    "model": "m03",
+    "planBytes": 19778,
+    "planSha256": "32bfc944234577570ce941ffe8a36ea84d7602b0c28c10a041c1b61dfe771147"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price=price-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "product-label.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 19778,
+    "planSha256": "32bfc944234577570ce941ffe8a36ea84d7602b0c28c10a041c1b61dfe771147"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price=price-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "product-label.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 66240,
+    "planSha256": "fda02781e4d376b019b7bfb1486c858ef6c6edbcf1e13918a40d00dac2465909"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price=price-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "product-label.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 66240,
+    "planSha256": "fda02781e4d376b019b7bfb1486c858ef6c6edbcf1e13918a40d00dac2465909"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price=price-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "product-label.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 18382,
+    "planSha256": "dd30dedf0f552eb7a16c1235115f09fbb97ac989bbcdcf5b855b6d02f2025e79"
+  },
+  {
+    "data": [
+      "batch=batch-42",
+      "name=name-42",
+      "price=price-42",
+      "price_short=price_short-42",
+      "qr=qr-42",
+      "ref=ref-42"
+    ],
+    "document": 1,
+    "file": "product-label.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 18382,
+    "planSha256": "dd30dedf0f552eb7a16c1235115f09fbb97ac989bbcdcf5b855b6d02f2025e79"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 527 exceeds printer head 432; pass --fit",
+    "file": "resources.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "resources.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 19523,
+    "planSha256": "fdc3fc38f349fa3de53f4959a7f38fc0e5b4f6cae395989cc6846b75f2f7dca4"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "resources.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 69431,
+    "planSha256": "202790d929e25e0caf73a17a59ba2c8f750b1de0255e32d284409235328bc844"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "resources.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 69431,
+    "planSha256": "202790d929e25e0caf73a17a59ba2c8f750b1de0255e32d284409235328bc844"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "resources.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 18380,
+    "planSha256": "a8aca25d20ddca611c83aa82b94ba5a26f07b104b054f1169d84640ac2761cca"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "resources.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 18380,
+    "planSha256": "a8aca25d20ddca611c83aa82b94ba5a26f07b104b054f1169d84640ac2761cca"
+  },
+  {
+    "data": [
+      "name=name-42"
+    ],
+    "document": 1,
+    "error": "rendered width 508 exceeds printer head 432; pass --fit",
+    "file": "sdk-v5-text.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [
+      "name=name-42"
+    ],
+    "document": 1,
+    "file": "sdk-v5-text.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 26008,
+    "planSha256": "43286f05e138214aa213b7de660bda66df2e597ca779d4275f55a006173707c7"
+  },
+  {
+    "data": [
+      "name=name-42"
+    ],
+    "document": 1,
+    "file": "sdk-v5-text.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 112173,
+    "planSha256": "ace37d0027f51b09c00f64c3e6c4502493aeea8f0428db425c302197c667d4a1"
+  },
+  {
+    "data": [
+      "name=name-42"
+    ],
+    "document": 1,
+    "file": "sdk-v5-text.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 112173,
+    "planSha256": "ace37d0027f51b09c00f64c3e6c4502493aeea8f0428db425c302197c667d4a1"
+  },
+  {
+    "data": [
+      "name=name-42"
+    ],
+    "document": 1,
+    "file": "sdk-v5-text.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 12175,
+    "planSha256": "6f4d7284d90e5b81794ffe413317c98d36005846e20f1caaed19c6b633dc3921"
+  },
+  {
+    "data": [
+      "name=name-42"
+    ],
+    "document": 1,
+    "file": "sdk-v5-text.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 12175,
+    "planSha256": "6f4d7284d90e5b81794ffe413317c98d36005846e20f1caaed19c6b633dc3921"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 559 exceeds printer head 432; pass --fit",
+    "file": "shapes-drawn.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "shapes-drawn.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 32209,
+    "planSha256": "034cf8d7291ba65111a80c04ad35583d58f472d04332d59a0213bf1be1c84f6b"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "shapes-drawn.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 126912,
+    "planSha256": "28c4d78a0a0b1d506a52fe9e02dc04f101f6201bd8204693f8483de61965886c"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "shapes-drawn.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 126912,
+    "planSha256": "28c4d78a0a0b1d506a52fe9e02dc04f101f6201bd8204693f8483de61965886c"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "shapes-drawn.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 47567,
+    "planSha256": "9cafacd95ecfb0446c899ad48b49315e58b0f87c743b219284b4b3f5b856e5b6"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "shapes-drawn.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 47567,
+    "planSha256": "9cafacd95ecfb0446c899ad48b49315e58b0f87c743b219284b4b3f5b856e5b6"
+  },
+  {
+    "data": [
+      "caption=caption-42",
+      "name=name-42",
+      "price=price-42",
+      "qty=qty-42"
+    ],
+    "document": 1,
+    "error": "rendered width 480 exceeds printer head 432; pass --fit",
+    "file": "template.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [
+      "caption=caption-42",
+      "name=name-42",
+      "price=price-42",
+      "qty=qty-42"
+    ],
+    "document": 1,
+    "file": "template.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 20866,
+    "planSha256": "b360bc605edc82a287b7aa66fc95987e898917311d0c0053f361eb29b2101e4e"
+  },
+  {
+    "data": [
+      "caption=caption-42",
+      "name=name-42",
+      "price=price-42",
+      "qty=qty-42"
+    ],
+    "document": 1,
+    "file": "template.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 71494,
+    "planSha256": "82f9af443570745381397941593d24e9ac1c7a9c1ec981f254ae8dc4b5cf37bd"
+  },
+  {
+    "data": [
+      "caption=caption-42",
+      "name=name-42",
+      "price=price-42",
+      "qty=qty-42"
+    ],
+    "document": 1,
+    "file": "template.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 71494,
+    "planSha256": "82f9af443570745381397941593d24e9ac1c7a9c1ec981f254ae8dc4b5cf37bd"
+  },
+  {
+    "data": [
+      "caption=caption-42",
+      "name=name-42",
+      "price=price-42",
+      "qty=qty-42"
+    ],
+    "document": 1,
+    "file": "template.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 23739,
+    "planSha256": "c3a42dc0a4abdca410b7e3320e54558dc98bb11d78c0ea1905461260110c1b14"
+  },
+  {
+    "data": [
+      "caption=caption-42",
+      "name=name-42",
+      "price=price-42",
+      "qty=qty-42"
+    ],
+    "document": 1,
+    "file": "template.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 23739,
+    "planSha256": "c3a42dc0a4abdca410b7e3320e54558dc98bb11d78c0ea1905461260110c1b14"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "error": "rendered width 639 exceeds printer head 432; pass --fit",
+    "file": "text.thermal-input.json",
+    "flags": [],
+    "model": "m03"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "text.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "m03",
+    "planBytes": 33256,
+    "planSha256": "794efda3306620ac71b1be99652e010a786323018b4d474d7f3e84b26bff8cfb"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "text.thermal-input.json",
+    "flags": [],
+    "model": "pm241",
+    "planBytes": 161281,
+    "planSha256": "b539e681764f13d2474b4a9c14efb34e2ada8c21f4ef38264df5ac9225b0ddd3"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "text.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "pm241",
+    "planBytes": 161281,
+    "planSha256": "b539e681764f13d2474b4a9c14efb34e2ada8c21f4ef38264df5ac9225b0ddd3"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "text.thermal-input.json",
+    "flags": [],
+    "model": "ql-1100",
+    "planBytes": 57282,
+    "planSha256": "8519a2d1d990bd9f41e6897e7d59ff91156df5fc664d36d9b3c9e87e02beca01"
+  },
+  {
+    "data": [],
+    "document": 1,
+    "file": "text.thermal-input.json",
+    "flags": [
+      "--fit"
+    ],
+    "model": "ql-1100",
+    "planBytes": 57282,
+    "planSha256": "8519a2d1d990bd9f41e6897e7d59ff91156df5fc664d36d9b3c9e87e02beca01"
+  }
+]

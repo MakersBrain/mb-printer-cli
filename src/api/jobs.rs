@@ -9,9 +9,11 @@ use axum::{
     response::{Sse, sse::Event},
 };
 use mb_printer_core::{
-    Document, capabilities,
+    capabilities,
+    limits::PlanLimits,
     protocol::{self, Options},
 };
+use mb_studio_render::v5::Document;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -30,6 +32,7 @@ use uuid::Uuid;
 use super::{ApiError, ApiState, authorize, canonical_document, origin};
 use crate::{
     config::Config,
+    job,
     jobs::{Job, JobState},
     raster,
     transport::{CaptureTransport, PhysicalEvent, SerialTransport, TcpTransport, WriteTransport},
@@ -199,7 +202,7 @@ pub(super) fn api_render_for_printer(
     fit: bool,
     media_box: Option<(u32, u32)>,
 ) -> Result<mb_printer_core::protocol::Raster, ApiError> {
-    use mb_printer_core::raster::{Fit, Rotation};
+    use mb_studio_render::v5::raster::{Fit, Rotation};
     if printer.width_px().is_none() && media_box.is_none() {
         if rotation != 0 || fit {
             return Err(ApiError(
@@ -207,7 +210,7 @@ pub(super) fn api_render_for_printer(
                 "rotation/fit require a fixed-width printer model",
             ));
         }
-        return raster::render_for_printer(document, printer, dpi).map_err(|_| {
+        return job::render_for_printer(document, printer, dpi).map_err(|_| {
             ApiError(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 "document cannot be rasterized",
@@ -930,12 +933,7 @@ impl JobExecutor {
                 .iter()
                 .flat_map(|raster| std::iter::repeat_n(raster.clone(), usize::from(request.copies)))
                 .collect::<Vec<_>>();
-            protocol::plan_batch_with_limits(
-                &printer,
-                &expanded,
-                &options,
-                &mb_printer_core::limits::ProcessingLimits::default(),
-            )
+            protocol::plan_batch_with(&printer, &expanded, &options, &PlanLimits::default())
         }
         .map_err(|_| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "protocol plan failed"))?;
         let mut job = Job::new();

@@ -9,6 +9,7 @@ pub mod cloud;
 pub mod config;
 pub mod device;
 pub mod discovery;
+pub mod job;
 pub mod jobs;
 pub mod laposte;
 #[cfg(feature = "network")]

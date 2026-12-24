@@ -41,6 +41,9 @@ test "$locked_version" = "$version" || {
   echo "Cargo.lock mb-printer-cli version $locked_version does not match $version" >&2
   exit 1
 }
+# The printer crates only: mb-studio-render is never published to crates.io
+# (mb-studio-sdk's docs/studio-sdk-names.md), so its path dependency names no
+# version.
 for dependency in mb-printer-core mb-printer-native; do
   grep -Eq "^$dependency = \\{ version = \"$version\", path = \"" "$manifest" || {
     echo "$dependency path dependency must pin version $version" >&2

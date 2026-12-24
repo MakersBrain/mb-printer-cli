@@ -39,7 +39,8 @@ use crate::{
     raster,
     transport::{SerialTransport, TcpTransport},
 };
-use mb_printer_core::{Document, capabilities};
+use mb_printer_core::capabilities;
+use mb_studio_render::v5::Document;
 
 mod jobs;
 
@@ -1851,7 +1852,7 @@ async fn export_document(
         ),
         ExportFormat::Pdf => (
             "application/pdf",
-            mb_printer_core::export::pdf_physical(
+            mb_studio_render::v5::export::pdf_physical(
                 &image,
                 document.media.width,
                 document.media.height,

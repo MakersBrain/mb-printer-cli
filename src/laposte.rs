@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #[cfg(test)]
-use mb_printer_core::raster::MonoRaster;
-use mb_printer_core::{laposte as core_laposte, raster::Dither};
+use mb_studio_render::v5::raster::MonoRaster;
+use mb_studio_render::v5::{laposte as v5_laposte, raster::Dither};
 use serde::{Deserialize, Serialize};
 use std::{fmt, path::Path, str::FromStr};
 use thiserror::Error;
@@ -165,7 +165,7 @@ pub struct SourcePage {
 #[derive(Debug, Error)]
 pub enum Error {
     #[error("cannot normalize PDF: {0}")]
-    Pdf(#[from] mb_printer_core::pdf_import::PdfImportError),
+    Pdf(#[from] mb_studio_render::v5::pdf_import::PdfImportError),
     #[error("cannot read PDF: {0}")]
     Io(#[from] std::io::Error),
     #[error("page {page} is {width_mm:.2} x {height_mm:.2} mm, not A4 within {A4_TOLERANCE_MM} mm")]
@@ -208,15 +208,16 @@ fn normalize_selected(
     path: &Path,
     dpi: u16,
     selected: &[u32],
-) -> Result<Vec<core_laposte::NormalizedPage>, Error> {
+) -> Result<Vec<v5_laposte::NormalizedPage>, Error> {
     Ok(normalize_bytes(std::fs::read(path)?, dpi, selected)?)
 }
 fn normalize_bytes(
     bytes: Vec<u8>,
     dpi: u16,
     selected: &[u32],
-) -> Result<Vec<core_laposte::NormalizedPage>, mb_printer_core::pdf_import::PdfImportError> {
-    let mut pages = mb_printer_core::pdf_import::normalize(bytes, dpi, false, 64 * 1024 * 1024)?;
+) -> Result<Vec<v5_laposte::NormalizedPage>, mb_studio_render::v5::pdf_import::PdfImportError> {
+    let mut pages =
+        mb_studio_render::v5::pdf_import::normalize(bytes, dpi, false, 64 * 1024 * 1024)?;
     if !selected.is_empty() {
         pages.retain(|page| selected.contains(&page.page));
     }
@@ -240,24 +241,24 @@ pub fn extract_pdf(
     format: LaposteFormat,
     dpi: u16,
     selected: &[u32],
-) -> Result<Vec<core_laposte::Stamp>, Box<dyn std::error::Error>> {
+) -> Result<Vec<v5_laposte::Stamp>, Box<dyn std::error::Error>> {
     let pages = normalize_selected(path, dpi, selected)?;
-    Ok(core_laposte::extract(&pages, format_code(format))?)
+    Ok(v5_laposte::extract(&pages, format_code(format))?)
 }
 pub fn extract_bytes(
     bytes: Vec<u8>,
     format: LaposteFormat,
     dpi: u16,
     selected: &[u32],
-) -> Result<Vec<core_laposte::Stamp>, Box<dyn std::error::Error>> {
-    Ok(core_laposte::extract(
+) -> Result<Vec<v5_laposte::Stamp>, Box<dyn std::error::Error>> {
+    Ok(v5_laposte::extract(
         &normalize_bytes(bytes, dpi, selected)?,
         format_code(format),
     )?)
 }
 
 pub fn export_stamps_pdf(
-    stamps: &[core_laposte::Stamp],
+    stamps: &[v5_laposte::Stamp],
     _dpi: u16,
 ) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     if stamps.is_empty() {
@@ -269,13 +270,13 @@ pub fn export_stamps_pdf(
         .collect::<Result<Vec<_>, _>>()?;
     let pages = rasters
         .iter()
-        .map(|raster| mb_printer_core::export::PdfPage {
+        .map(|raster| mb_studio_render::v5::export::PdfPage {
             raster,
-            width_um: core_laposte::STAMP_WIDTH_UM,
-            height_um: core_laposte::STAMP_HEIGHT_UM,
+            width_um: v5_laposte::STAMP_WIDTH_UM,
+            height_um: v5_laposte::STAMP_HEIGHT_UM,
         })
         .collect::<Vec<_>>();
-    Ok(mb_printer_core::export::pdf_pages_physical(&pages)?)
+    Ok(mb_studio_render::v5::export::pdf_pages_physical(&pages)?)
 }
 
 #[cfg(test)]
@@ -306,12 +307,12 @@ mod tests {
         for dpi in [203u16, 254, 300] {
             let width = (STAMP_WIDTH_MM / 25.4 * f64::from(dpi)).round() as u32;
             let height = (STAMP_HEIGHT_MM / 25.4 * f64::from(dpi)).round() as u32;
-            let stamp = core_laposte::Stamp {
+            let stamp = v5_laposte::Stamp {
                 page: 1,
                 slot: 1,
                 width_um: 63_500,
                 height_um: 33_900,
-                raster: mb_printer_core::raster::GrayRaster::new(width, height, 255),
+                raster: mb_studio_render::v5::raster::GrayRaster::new(width, height, 255),
             };
             let pdf =
                 String::from_utf8_lossy(&export_stamps_pdf(&[stamp], dpi).unwrap()).into_owned();
@@ -376,7 +377,7 @@ mod tests {
                 raster.pixels[(yy * width + xx) as usize] = 1;
             }
         }
-        let pdf = mb_printer_core::export::pdf(&raster, dpi).unwrap();
+        let pdf = mb_studio_render::v5::export::pdf(&raster, dpi).unwrap();
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("sheet.pdf");
         std::fs::write(&path, pdf).unwrap();
@@ -404,18 +405,18 @@ mod tests {
                 raster.pixels[(y * width + x) as usize] = 1;
             }
         }
-        let pdf = mb_printer_core::export::pdf(&raster, dpi).unwrap();
+        let pdf = mb_studio_render::v5::export::pdf(&raster, dpi).unwrap();
         let native =
-            mb_printer_core::pdf_import::normalize(pdf.clone(), dpi, false, 64 * 1024 * 1024)
+            mb_studio_render::v5::pdf_import::normalize(pdf.clone(), dpi, false, 64 * 1024 * 1024)
                 .unwrap();
         let wasm_contract =
-            mb_printer_core::pdf_import::normalize(pdf, dpi, false, 64 * 1024 * 1024).unwrap();
+            mb_studio_render::v5::pdf_import::normalize(pdf, dpi, false, 64 * 1024 * 1024).unwrap();
         assert_eq!(native[0].raster.pixels, wasm_contract[0].raster.pixels);
         assert_eq!(native[0].width_um, fixture["widthUm"].as_i64().unwrap());
         assert_eq!(native[0].height_um, fixture["heightUm"].as_i64().unwrap());
         let mut page = native[0].clone();
         page.page = 1;
-        let stamps = core_laposte::extract(&[page], "L24A").unwrap();
+        let stamps = v5_laposte::extract(&[page], "L24A").unwrap();
         assert_eq!(
             stamps[0].slot,
             u16::try_from(fixture["slot"].as_u64().unwrap()).unwrap()

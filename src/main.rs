@@ -23,10 +23,11 @@ use mb_printer_cli::{
     },
 };
 use mb_printer_core::{
-    Document, capabilities,
+    capabilities,
     protocol::{self, Options, Plan},
 };
 use mb_printer_native::WriteKind;
+use mb_studio_render::v5::Document;
 use serde_json::json;
 use std::{
     fs,
@@ -2060,9 +2061,9 @@ fn resolve_saved_printer(
 }
 
 fn select_laposte_slots(
-    mut stamps: Vec<mb_printer_core::laposte::Stamp>,
+    mut stamps: Vec<mb_studio_render::v5::laposte::Stamp>,
     values: &[String],
-) -> Result<Vec<mb_printer_core::laposte::Stamp>, Box<dyn std::error::Error>> {
+) -> Result<Vec<mb_studio_render::v5::laposte::Stamp>, Box<dyn std::error::Error>> {
     if values.is_empty() {
         return Ok(stamps);
     }
@@ -2289,7 +2290,7 @@ fn evaluate_json_templates(
 ) -> Result<(), Box<dyn std::error::Error>> {
     match value {
         serde_json::Value::String(text) if text.contains("{{") => {
-            *text = mb_printer_core::template::evaluate(text, fields)?
+            *text = mb_studio_render::v5::template::evaluate(text, fields)?
         }
         serde_json::Value::Array(values) => {
             for value in values {
@@ -2404,7 +2405,7 @@ fn plan_document(
             || (width.abs_diff(29_000) <= 1_500 && height.abs_diff(62_000) <= 1_500)
     };
     if brother_62x29 {
-        use mb_printer_core::raster::Fit;
+        use mb_studio_render::v5::raster::Fit;
         // Brother's DK-11209/62x29 table: a 696x271 printable rectangle,
         // positioned 12 + 44 dots from the right edge on wide QL heads.
         mono = raster::fit_to_box(&mono, 696, 271)?;
@@ -2468,11 +2469,11 @@ fn plan_document(
 }
 
 fn plan_stamp(
-    stamp: &mb_printer_core::laposte::Stamp,
+    stamp: &mb_studio_render::v5::laposte::Stamp,
     printer: &mb_printer_core::capabilities::PrinterDefinition,
     options: &mb_printer_cli::cli::PrintOptions,
 ) -> Result<Plan, Box<dyn std::error::Error>> {
-    use mb_printer_core::raster::Dither;
+    use mb_studio_render::v5::raster::Dither;
     let mono = stamp.raster.dither(Dither::Threshold(128))?;
     let fitted = transform_for_printer(mono, printer, options)?;
     let head = printer
@@ -2510,11 +2511,11 @@ fn plan_stamp(
 }
 
 fn transform_for_printer(
-    mut mono: mb_printer_core::raster::MonoRaster,
+    mut mono: mb_studio_render::v5::raster::MonoRaster,
     printer: &mb_printer_core::capabilities::PrinterDefinition,
     options: &mb_printer_cli::cli::PrintOptions,
-) -> Result<mb_printer_core::raster::MonoRaster, Box<dyn std::error::Error>> {
-    use mb_printer_core::raster::{Fit, Rotation};
+) -> Result<mb_studio_render::v5::raster::MonoRaster, Box<dyn std::error::Error>> {
+    use mb_studio_render::v5::raster::{Fit, Rotation};
     mono = match options.rotation.unwrap_or(0) {
         0 => mono,
         90 => mono.rotate(Rotation::Clockwise90),
@@ -2864,6 +2865,170 @@ async fn query_brother_status<T: mb_printer_native::Transport>(
         mb_printer_native::WaitOutcome::Timeout => Err("Brother status timed out".into()),
         mb_printer_native::WaitOutcome::Unavailable => {
             Err("transport cannot read Brother status".into())
+        }
+    }
+}
+
+/// The plan bytes `print` sends for the v5 corpus, recorded through
+/// `expand_batch` and `plan_document` before the document code moved to
+/// mb-studio-render (story E2-21), so the move is proved to print the same
+/// commands and dots.
+#[cfg(test)]
+mod plan_records {
+    use super::{expand_batch, load_print_input, plan_document};
+    use clap::Parser as _;
+    use mb_printer_cli::cli::{Cli, Command};
+    use sha2::{Digest as _, Sha256};
+    use std::path::{Path, PathBuf};
+
+    /// Three protocols: the M03's m-series, the PM-241's TSPL and the
+    /// QL-1100's Brother raster.
+    const MODELS: [&str; 3] = ["m03", "pm241", "ql-1100"];
+    /// The command's defaults, then `--fit`, which scales a render wider
+    /// than the head, as most of the corpus is on the M03.
+    const FLAGS: [&[&str]; 2] = [&[], &["--fit"]];
+    const RECORDS: &str = "tests/fixtures/plan-records.json";
+
+    /// The 18 documents the editor sends when it prints, in the Studio SDK
+    /// checkout beside this repository, as CI links it.
+    fn corpus() -> Vec<PathBuf> {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../mb-studio-sdk/tools/convert-v5/fixtures/v5");
+        let mut files = std::fs::read_dir(&directory)
+            .unwrap_or_else(|error| panic!("read {}: {error}", directory.display()))
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.ends_with(".thermal-input.json"))
+            })
+            .collect::<Vec<_>>();
+        files.sort();
+        assert_eq!(files.len(), 18, "the v5 corpus has 18 thermal inputs");
+        files
+    }
+
+    /// One `--data KEY=VALUE`, with a fixed value, `KEY-42`, for each field
+    /// the document declares and each key its templates name, so a
+    /// templated document expands as `print` needs it to. product-label
+    /// names `price_short`, which it does not declare.
+    fn data(path: &Path) -> Vec<String> {
+        let text = std::fs::read_to_string(path).unwrap();
+        let document: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut keys = document["fields"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|field| field["key"].as_str().unwrap().to_owned())
+            .collect::<std::collections::BTreeSet<_>>();
+        let mut rest = text.as_str();
+        while let Some(start) = rest.find("{{") {
+            let Some(end) = rest[start..].find("}}") else {
+                break;
+            };
+            keys.insert(rest[start + 2..start + end].trim().to_owned());
+            rest = &rest[start + end + 2..];
+        }
+        keys.into_iter()
+            .flat_map(|key| ["--data".to_owned(), format!("{key}={key}-42")])
+            .collect()
+    }
+
+    /// Plans `path` for `model` as `mb-printer print PATH --model MODEL`
+    /// does with the document's `--data`, `flags` and the command's own
+    /// defaults: `expand_batch`, then `plan_document` for each expanded
+    /// document with its copies. Keeps each plan JSON's length and SHA-256,
+    /// or the error text where the command stops.
+    fn records(path: &Path, model: &str, flags: &[&str]) -> Vec<serde_json::Value> {
+        let data = data(path);
+        let arguments = [
+            "mb-printer",
+            "print",
+            path.to_str().unwrap(),
+            "--model",
+            model,
+        ]
+        .into_iter()
+        .chain(data.iter().map(String::as_str))
+        .chain(flags.iter().copied());
+        let cli = Cli::try_parse_from(arguments).unwrap();
+        let Command::Print(args) = cli.command else {
+            unreachable!("parsed a print command")
+        };
+        let file = path.file_name().unwrap().to_str().unwrap();
+        let data = data.iter().skip(1).step_by(2).collect::<Vec<_>>();
+        let entry = |document: usize, outcome: serde_json::Value| {
+            let mut entry = serde_json::json!({
+                "file": file,
+                "model": model,
+                "flags": flags,
+                "data": data,
+                "document": document,
+            });
+            entry
+                .as_object_mut()
+                .unwrap()
+                .extend(outcome.as_object().unwrap().clone());
+            entry
+        };
+        let error =
+            |error: Box<dyn std::error::Error>| serde_json::json!({ "error": error.to_string() });
+        let batch = match load_print_input(&args.input, &args.options)
+            .and_then(|document| expand_batch(&document, &args.options))
+        {
+            Ok(batch) => batch,
+            Err(failure) => return vec![entry(0, error(failure))],
+        };
+        batch
+            .into_iter()
+            .enumerate()
+            .map(|(index, (document, copies))| {
+                let mut options = args.options.clone();
+                options.copies = copies;
+                let outcome = match plan_document(&document, &options) {
+                    Ok(plan) => {
+                        let bytes = serde_json::to_vec(&plan).unwrap();
+                        serde_json::json!({
+                            "planBytes": bytes.len(),
+                            "planSha256": format!("{:x}", Sha256::digest(&bytes)),
+                        })
+                    }
+                    Err(failure) => error(failure),
+                };
+                entry(index + 1, outcome)
+            })
+            .collect()
+    }
+
+    /// `UPDATE_PLAN_RECORDS=1` rewrites the records.
+    #[test]
+    fn corpus_plans_match_the_records() {
+        let actual = corpus()
+            .iter()
+            .flat_map(|path| {
+                MODELS.iter().flat_map(move |model| {
+                    FLAGS
+                        .iter()
+                        .flat_map(move |flags| records(path, model, flags))
+                })
+            })
+            .collect::<Vec<_>>();
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(RECORDS);
+        if std::env::var_os("UPDATE_PLAN_RECORDS").is_some() {
+            let mut text = serde_json::to_string_pretty(&actual).unwrap();
+            text.push('\n');
+            std::fs::write(&path, text).unwrap();
+            return;
+        }
+        let expected: Vec<serde_json::Value> =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(expected.len(), actual.len(), "record count");
+        for (expected, actual) in expected.iter().zip(&actual) {
+            assert_eq!(
+                expected, actual,
+                "plan record of {} document {} on {} with {} changed",
+                expected["file"], expected["document"], expected["model"], expected["flags"]
+            );
         }
     }
 }

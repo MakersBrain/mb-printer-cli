@@ -1928,6 +1928,7 @@ dependencies = [
  "image",
  "mb-printer-core",
  "mb-printer-native",
+ "mb-studio-render",
  "prost",
  "protoc-bin-vendored",
  "rand 0.9.5",
@@ -1959,24 +1960,12 @@ dependencies = [
 name = "mb-printer-core"
 version = "0.1.0"
 dependencies = [
- "barcoders",
- "base64",
- "font8x8",
- "fontdue",
- "hayro",
- "image",
  "lzokay-native",
- "png 0.18.1",
- "qrcode",
- "resvg",
- "rustybuzz",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "thiserror 2.0.20",
- "tracing",
  "uuid",
- "wuff",
 ]
 
 [[package]]
@@ -2011,6 +2000,28 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "mb-studio-render"
+version = "0.1.0"
+dependencies = [
+ "barcoders",
+ "base64",
+ "font8x8",
+ "fontdue",
+ "hayro",
+ "image",
+ "png 0.18.1",
+ "qrcode",
+ "resvg",
+ "rustybuzz",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.20",
+ "tracing",
+ "wuff",
 ]
 
 [[package]]
