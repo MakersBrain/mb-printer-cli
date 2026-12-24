@@ -159,22 +159,59 @@ fn sdk_pins_are_reachable_main_commits() {
 fn sdk_pin_check_rejects_a_malformed_or_missing_pin() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     for name in SDKS {
+        // Malformed forms of this SDK's own pin, so they fail on their format
+        // and not because the commit is missing from the checkout.
+        let pin = fs::read_to_string(root.join(format!(".github/{name}-sdk-ref"))).unwrap();
+        let pin = pin.trim();
         let release = tempfile::tempdir().unwrap();
         fs::create_dir(release.path().join(".github")).unwrap();
         let file = release.path().join(format!(".github/{name}-sdk-ref"));
+        let format_error =
+            format!(".github/{name}-sdk-ref must contain exactly one full lowercase commit SHA");
         for malformed in [
-            "not-a-commit\n",
-            "97BBEA47500CC5D5A2E918E5603B05A4E1BD59DC\n",
-            "97bbea4\n",
+            "not-a-commit".to_owned(),
+            pin.to_uppercase(),
+            pin[..7].to_owned(),
+            format!("{pin}0"),
         ] {
-            fs::write(&file, malformed).unwrap();
+            fs::write(&file, format!("{malformed}\n")).unwrap();
+            let rejected = check_pin(root, Some(release.path()), name);
             assert!(
-                !check_pin(root, Some(release.path()), name).status.success(),
+                !rejected.status.success(),
                 "{name} pin {malformed:?} was accepted"
             );
+            let stderr = String::from_utf8_lossy(&rejected.stderr);
+            assert!(
+                stderr.contains(&format_error),
+                "{name} pin {malformed:?}: {stderr}"
+            );
         }
+
         fs::remove_file(&file).unwrap();
-        assert!(!check_pin(root, Some(release.path()), name).status.success());
+        let missing = check_pin(root, Some(release.path()), name);
+        assert!(!missing.status.success());
+        let stderr = String::from_utf8_lossy(&missing.stderr);
+        assert!(
+            stderr.contains(&format!(".github/{name}-sdk-ref is missing")),
+            "{name}: {stderr}"
+        );
+
+        // A directory that is not a checkout gets the clone instructions.
+        let not_checkout = tempfile::tempdir().unwrap();
+        let unchecked = Command::new("sh")
+            .arg(root.join("scripts/check_sdk_pin.sh"))
+            .arg(name)
+            .arg(not_checkout.path())
+            .output()
+            .unwrap();
+        assert!(!unchecked.status.success());
+        let stderr = String::from_utf8_lossy(&unchecked.stderr);
+        assert!(
+            stderr.contains(&format!(
+                "clone https://github.com/MakersBrain/mb-{name}-sdk beside the CLI as ../mb-{name}-sdk"
+            )),
+            "{name}: {stderr}"
+        );
     }
 
     // An SDK name is required, so the old `check_sdk_pin.sh <checkout>` fails.
@@ -183,7 +220,8 @@ fn sdk_pin_check_rejects_a_malformed_or_missing_pin() {
         .arg("../mb-printer-sdk")
         .output()
         .unwrap();
-    assert!(!unknown.status.success());
+    assert_eq!(unknown.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&unknown.stderr).starts_with("usage: check_sdk_pin.sh"));
 }
 
 #[test]

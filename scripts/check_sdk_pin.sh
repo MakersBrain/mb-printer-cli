@@ -33,6 +33,10 @@ case $pin in
         ;;
 esac
 
+[ -e "$sdk/.git" ] || {
+    echo "$sdk is not a git checkout; clone https://github.com/MakersBrain/$repo beside the CLI as ../$repo (or run \`git submodule update --init $repo\` in the root)" >&2
+    exit 1
+}
 git -C "$sdk" cat-file -e "$pin^{commit}" 2>/dev/null || {
     echo "pinned $repo commit $pin is unavailable in $sdk; fetch $repo" >&2
     exit 1
