@@ -13,8 +13,8 @@ commit `1f58d3f0e7f941b9143277cda828380149e56855`. No Ateliera or vendor APK cod
 assets, credentials, paid material, or private API responses are included.
 
 PDF rasterization and La Poste normalization use the shared
-`mb_studio_render::v5::pdf_import` implementation, keeping native and WASM callers
-on one raster contract. Other Rust dependencies and exact versions are
+`mb_studio_render::v5::pdf_import` implementation, keeping native and WASM
+callers on one raster contract. Other Rust dependencies and exact versions are
 recorded in `Cargo.lock` and summarized in `THIRD_PARTY_LICENSES.md`.
 Imported `.mb-assets` content is always private, non-redistributable local data
 and is excluded from source control.

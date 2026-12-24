@@ -102,11 +102,11 @@ mb-printer discover --via network --timeout 3s --probe
 
 La Poste PDF commands use the Studio SDK's shared pure-Rust PDF normalizer,
 validate A4 media, extract occupied grid cells with provenance, and export
-exact 63.5 x 33.9 mm stamp pages. Android imports enumerate every APK split through
-ADB and emit registered private-only `.mb-assets` bundles with strict path,
-size, and credential filters. `document`, `printer test`, `printer wifi`, and
-`printer report` expose document preparation and device workflows without
-adding protocol-specific top-level commands.
+exact 63.5 x 33.9 mm stamp pages. Android imports enumerate every APK split
+through ADB and emit registered private-only `.mb-assets` bundles with strict
+path, size, and credential filters. `document`, `printer test`,
+`printer wifi`, and `printer report` expose document preparation and device
+workflows without adding protocol-specific top-level commands.
 
 The CLI and service share typed, versioned printer definitions and catalogue
 metadata. Printer-store writes are atomic, owner-only, and cross-process locked.
