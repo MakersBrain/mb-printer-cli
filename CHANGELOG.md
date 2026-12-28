@@ -13,6 +13,13 @@ versioned path and a migration note.
 - Version 3 label documents are no longer read: the document commands and
   `print` reject them with "Version 3 label documents are no longer
   supported." v4 and v5 documents are read as before.
+- An ellipse's outline prints as mb-studio's canvas shows it: an unfilled
+  ellipse, and a filled one with an outline colour, print an outline as wide
+  as its `strokeWidth` all round, where they printed a few dots of it or
+  none. The v5 corpus's round label, a 38 mm ring 0.8 mm wide around a word,
+  prints 8,591 dots on the M03 where it printed 2,991. Only labels with such
+  an ellipse print different bytes. The `mb-studio-sdk` pin moves from
+  fbdec94 to 8270e78, past its ellipse outline fix.
 
 ## 0.1.0
 
