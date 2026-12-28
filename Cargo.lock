@@ -2012,6 +2012,7 @@ dependencies = [
  "fontdue",
  "hayro",
  "image",
+ "libm",
  "png 0.18.1",
  "qrcode",
  "resvg",

@@ -158,8 +158,8 @@
       "--fit"
     ],
     "model": "m03",
-    "planBytes": 35150,
-    "planSha256": "78c86ca885c795ee730f61721e97a72a9a395aa862e23f6fdcb52f8bc0d25c5b"
+    "planBytes": 35270,
+    "planSha256": "5be402bb18610cc691203600422fb21258992f726f610d4ec37bd2318e6f4e6a"
   },
   {
     "data": [],
@@ -167,8 +167,8 @@
     "file": "common.thermal-input.json",
     "flags": [],
     "model": "pm241",
-    "planBytes": 162902,
-    "planSha256": "68509123a41f418f69ae81b43009ebfc3a9326577024b2920c81abe7d66ebb10"
+    "planBytes": 162779,
+    "planSha256": "710350dd9346e8813a8b290cc912c233aa0236e320507584bf27db2ee7498370"
   },
   {
     "data": [],
@@ -178,8 +178,8 @@
       "--fit"
     ],
     "model": "pm241",
-    "planBytes": 162902,
-    "planSha256": "68509123a41f418f69ae81b43009ebfc3a9326577024b2920c81abe7d66ebb10"
+    "planBytes": 162779,
+    "planSha256": "710350dd9346e8813a8b290cc912c233aa0236e320507584bf27db2ee7498370"
   },
   {
     "data": [],
@@ -187,8 +187,8 @@
     "file": "common.thermal-input.json",
     "flags": [],
     "model": "ql-1100",
-    "planBytes": 31414,
-    "planSha256": "72aebbc86d7845ddbde639908c9c049f2200e9a8900b373dc907a90446051d23"
+    "planBytes": 33170,
+    "planSha256": "8ca2e199f0a9f1349d034cdd2bd00d1fa0b2bf83d55edb39c1b2c7945f22b6d7"
   },
   {
     "data": [],
@@ -198,8 +198,8 @@
       "--fit"
     ],
     "model": "ql-1100",
-    "planBytes": 31414,
-    "planSha256": "72aebbc86d7845ddbde639908c9c049f2200e9a8900b373dc907a90446051d23"
+    "planBytes": 33170,
+    "planSha256": "8ca2e199f0a9f1349d034cdd2bd00d1fa0b2bf83d55edb39c1b2c7945f22b6d7"
   },
   {
     "data": [],
@@ -218,7 +218,7 @@
     ],
     "model": "m03",
     "planBytes": 33428,
-    "planSha256": "4ffe58625ce3488cf70fc0f90c9cae715782c72ec7f142bd3b9b19323682754f"
+    "planSha256": "1d4155afc03f3cd3e3768c871bcc71a0562171a386b1790657cf3f399be0e99f"
   },
   {
     "data": [],
@@ -226,8 +226,8 @@
     "file": "elements.thermal-input.json",
     "flags": [],
     "model": "pm241",
-    "planBytes": 151054,
-    "planSha256": "ab887f45b129390a30c0e10e480cd835c1c80ff21801b748495b39095048becf"
+    "planBytes": 151050,
+    "planSha256": "ac74443f5e098db1f0815416af33dfb090e2fa0e033d1d79a11371d02d15f15d"
   },
   {
     "data": [],
@@ -237,8 +237,8 @@
       "--fit"
     ],
     "model": "pm241",
-    "planBytes": 151054,
-    "planSha256": "ab887f45b129390a30c0e10e480cd835c1c80ff21801b748495b39095048becf"
+    "planBytes": 151050,
+    "planSha256": "ac74443f5e098db1f0815416af33dfb090e2fa0e033d1d79a11371d02d15f15d"
   },
   {
     "data": [],
@@ -372,8 +372,8 @@
       "--fit"
     ],
     "model": "m03",
-    "planBytes": 34595,
-    "planSha256": "2c10be89cee2a2a4770f40f6300a711cab4af9899619c36496bd3de03c9796e9"
+    "planBytes": 34747,
+    "planSha256": "e0bc5eaf180933948b96eabfe00cbbc9cf37e03ef35fd1d3b611de34c7f03e27"
   },
   {
     "data": [],
@@ -381,8 +381,8 @@
     "file": "groups.thermal-input.json",
     "flags": [],
     "model": "pm241",
-    "planBytes": 129262,
-    "planSha256": "1a925c360ac92e59759f15b47175c16cc3bec6fabe79079bbff72e4cbfd7b3b0"
+    "planBytes": 129170,
+    "planSha256": "8e3f4328e547461065bd56a5025f9102c1d2ad23381d1d02111f313e07c2be0d"
   },
   {
     "data": [],
@@ -392,8 +392,8 @@
       "--fit"
     ],
     "model": "pm241",
-    "planBytes": 129262,
-    "planSha256": "1a925c360ac92e59759f15b47175c16cc3bec6fabe79079bbff72e4cbfd7b3b0"
+    "planBytes": 129170,
+    "planSha256": "8e3f4328e547461065bd56a5025f9102c1d2ad23381d1d02111f313e07c2be0d"
   },
   {
     "data": [],
@@ -401,8 +401,8 @@
     "file": "groups.thermal-input.json",
     "flags": [],
     "model": "ql-1100",
-    "planBytes": 18090,
-    "planSha256": "2b94daf8a7f0956a362410e0c3e41f312cb0aca7985b4c22b61fc437b3c0bb7a"
+    "planBytes": 19561,
+    "planSha256": "89b20cbaf23d50a9d958e36bef2d1993c80646efa180096071e07681c6c6d997"
   },
   {
     "data": [],
@@ -412,8 +412,8 @@
       "--fit"
     ],
     "model": "ql-1100",
-    "planBytes": 18090,
-    "planSha256": "2b94daf8a7f0956a362410e0c3e41f312cb0aca7985b4c22b61fc437b3c0bb7a"
+    "planBytes": 19561,
+    "planSha256": "89b20cbaf23d50a9d958e36bef2d1993c80646efa180096071e07681c6c6d997"
   },
   {
     "data": [],
@@ -711,8 +711,8 @@
     "file": "media-round.thermal-input.json",
     "flags": [],
     "model": "m03",
-    "planBytes": 36422,
-    "planSha256": "72c049ad328f67f904549aa4bcf27f952cd7a0437fb36cff9b3f8a3958d20b82"
+    "planBytes": 38160,
+    "planSha256": "6c46f5cb07219c126ee85c3e11eee932993f479622bade4b4edc30fa1477df1c"
   },
   {
     "data": [],
@@ -722,8 +722,8 @@
       "--fit"
     ],
     "model": "m03",
-    "planBytes": 36422,
-    "planSha256": "72c049ad328f67f904549aa4bcf27f952cd7a0437fb36cff9b3f8a3958d20b82"
+    "planBytes": 38160,
+    "planSha256": "6c46f5cb07219c126ee85c3e11eee932993f479622bade4b4edc30fa1477df1c"
   },
   {
     "data": [],
@@ -731,8 +731,8 @@
     "file": "media-round.thermal-input.json",
     "flags": [],
     "model": "pm241",
-    "planBytes": 131626,
-    "planSha256": "362a8689008c631d62480a62d24521ab31bb66e97aa128971fbc0254af1e2886"
+    "planBytes": 130616,
+    "planSha256": "c563713c5bbdbeffdd9740ef85060771591cab33dc0ce0f54940dc06560ab723"
   },
   {
     "data": [],
@@ -742,8 +742,8 @@
       "--fit"
     ],
     "model": "pm241",
-    "planBytes": 131626,
-    "planSha256": "362a8689008c631d62480a62d24521ab31bb66e97aa128971fbc0254af1e2886"
+    "planBytes": 130616,
+    "planSha256": "c563713c5bbdbeffdd9740ef85060771591cab33dc0ce0f54940dc06560ab723"
   },
   {
     "data": [],
@@ -751,8 +751,8 @@
     "file": "media-round.thermal-input.json",
     "flags": [],
     "model": "ql-1100",
-    "planBytes": 15666,
-    "planSha256": "2a9eeb7e4e9f0a35f9162c2d0d10717f3d7beeb3af4e5cae7ade9e024e69321e"
+    "planBytes": 28378,
+    "planSha256": "d4456b0fc5ee80b6c3dba3f77a6f0f400ef212519147129686ecd99788376dc7"
   },
   {
     "data": [],
@@ -762,8 +762,8 @@
       "--fit"
     ],
     "model": "ql-1100",
-    "planBytes": 15666,
-    "planSha256": "2a9eeb7e4e9f0a35f9162c2d0d10717f3d7beeb3af4e5cae7ade9e024e69321e"
+    "planBytes": 28378,
+    "planSha256": "d4456b0fc5ee80b6c3dba3f77a6f0f400ef212519147129686ecd99788376dc7"
   },
   {
     "data": [
