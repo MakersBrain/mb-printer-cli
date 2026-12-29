@@ -37,8 +37,7 @@ versioned path and a migration note.
   holds `*` is refused with "invalid barcode data: unsupported Code 39
   character * (the start and stop character)", where it printed. Of this
   fix, only labels with a Code 39 print different bytes. The `mb-studio-sdk`
-  pin moves from
-  040947a to 933582d, the merge of MakersBrain/mb-studio-sdk#54.
+  pin moves from 040947a to 933582d, the merge of MakersBrain/mb-studio-sdk#54.
 - A rotated element prints whole. The renderer turned a rotated element from
   a layer the size of the label, so whatever its unturned box held past the
   label's edge was lost: a diagonal line 0.3 mm wide across a 12 by 12 mm
@@ -48,8 +47,9 @@ versioned path and a migration note.
   count against the render's limits by its own layer, not the whole label.
   A turned element much larger than the label, on a page of more than about
   50 million dots, is now refused with "canvas is too large", where it
-  printed with its corners blank. This comes with the same pin move, from MakersBrain/mb-studio-sdk#47. No
-  label of the v5 corpus prints different bytes for it.
+  printed with its corners blank. This comes with the same pin move, from
+  MakersBrain/mb-studio-sdk#47. No label of the v5 corpus prints different
+  bytes for it.
 
 ## 0.1.0
 
