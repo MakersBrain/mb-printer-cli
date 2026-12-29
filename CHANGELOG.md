@@ -20,6 +20,13 @@ versioned path and a migration note.
   prints 8,591 dots on the M03 where it printed 2,991. Only labels with such
   an ellipse print different bytes. The `mb-studio-sdk` pin moves from
   fbdec94 to 8270e78, past its ellipse outline fix.
+- A label with a placed SVG can no longer make the CLI read a local file: an
+  image inside the SVG is drawn only from a data URL, and one that names a
+  file draws nothing. A crafted web font can no longer exhaust memory: a WOFF
+  or WOFF2 face whose headers claim more than a decoded resource may take is
+  refused with "decoded face is too large" before it is decompressed. Other
+  labels print the same bytes, and no plan record changes. The
+  `mb-studio-sdk` pin moves from 8270e78 to 040947a, past these two fixes.
 
 ## 0.1.0
 
